@@ -33,7 +33,7 @@ Phase 1 must not start until the owner approves the report and confirms funding.
 | Phase 0 files added | `PHASE0_FEASIBILITY_REPORT.md`, `PROJECT_STATE.md`, `TASKS.md`, `DEPLOYMENTS.md`, `TEST_RESULTS.md`, `SECURITY_REVIEW.md`, `DEMO_SCRIPT.md`, `.gitignore` |
 | Secrets in repo | None observed; `.gitignore` added for `.env`, keystores, build outputs, `node_modules` |
 
-> Update the commit hash after the Phase 0 docs commit.
+> Phase 0 docs commit: `61c04d5 docs: add Phase 0 feasibility report and tracking files`.
 
 ---
 
@@ -190,5 +190,5 @@ If the session ends here, the next agent should:
 5. Do not deploy until `forge build` and all unit tests pass.
 6. Do not fabricate addresses, tx hashes, or test results.
 
-**Current commit:** `10c057f` plus uncommitted Phase 0 docs (update after commit).
+**Current commit:** `61c04d5` (Phase 0 docs); previous baseline `10c057f`.
 **Next command:** see section 6.

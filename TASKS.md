@@ -36,7 +36,8 @@
 - [x] Write `PHASE0_FEASIBILITY_REPORT.md`.
 - [x] Write `PROJECT_STATE.md`, `TASKS.md`, `DEPLOYMENTS.md`, `TEST_RESULTS.md`, `SECURITY_REVIEW.md`, `DEMO_SCRIPT.md`.
 - [x] Add `.gitignore` for secrets and build outputs.
-- [ ] Commit Phase 0 docs and verify `git status` is clean.
+- [x] Commit Phase 0 docs (`61c04d5`).
+- [ ] Verify `git status` is clean after the final Phase 0 docs commit.
 - [ ] Owner reviews and approves Phase 0.
 
 ---
