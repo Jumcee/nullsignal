@@ -1,9 +1,12 @@
 # NullSignal — Deployments
 
-**Last updated:** 2026-12-04 (Phase 0)
-**Status:** No NullSignal contracts deployed yet.
+**Last updated:** 2026-12-05 (Phase 1 complete)
+**Status:** **No NullSignal contract has been deployed.** Phase 1 was local implementation
+and testing only. All deployment fields remain pending.
 
-> This file records only independently verified addresses and transactions. Do not add guessed addresses or tx hashes. Do not add private keys, seed phrases, `.env` values, or API secrets.
+> This file records only independently verified addresses and transactions. Do not add
+> guessed addresses or tx hashes. Do not add private keys, seed phrases, `.env` values, or
+> API secrets.
 
 ---
 
@@ -11,11 +14,15 @@
 
 | Contract | Chain | Address | Deployment tx | Constructor args | Verified | Funded |
 |---|---|---|---|---|---|---|
-| `HeartbeatEmitter` | Base Sepolia (84532) | — | — | — | — | — |
-| `NullSignalReactive` | Lasna (5318007) | — | — | — | — | — |
-| `ProtectedService` | Base Sepolia (84532) | — | — | — | — | — |
+| `HeartbeatEmitter` | Base Sepolia (84532) | — | — | none | — | — |
+| `NullSignalReactive` | Lasna (5318007) | — | — | `(heartbeatEmitter, heartbeatTimeout)` | — | — |
+| `ProtectedService` | Base Sepolia (84532) | — | — | `(0x476F44b11F5C942c58f4c8E3d0300E5710743585, nullSignalReactive)` | — | — |
 
-**Status:** Not deployed. Phase 1 has not started; owner approval and funding are pending.
+**Status:** Not deployed. Phase 1 local tests pass; Phase 2 requires explicit owner
+approval and funding.
+
+**Confirmation:** No wallet was connected, no private key was used, no transaction was
+signed or broadcast, and no testnet funds were spent during Phase 1.
 
 ---
 
@@ -50,7 +57,8 @@
 
 ## 3. External evidence used in Phase 0 (not NullSignal)
 
-These are third-party contracts/transactions observed read-only to prove the mechanism. They are **not** part of NullSignal and must not be presented as NullSignal deployments.
+These are third-party contracts/transactions observed read-only to prove the mechanism.
+They are **not** part of NullSignal and must not be presented as NullSignal deployments.
 
 | Item | Chain | Address / tx |
 |---|---|---|
@@ -63,9 +71,30 @@ These are third-party contracts/transactions observed read-only to prove the mec
 
 ---
 
-## 4. Deployment checklist (for Phase 1/2)
+## 4. Deployment readiness (Phase 2)
 
-### Pre-deployment
+### Constructor arguments to review
+
+1. **`HeartbeatEmitter()`** on Base Sepolia — no arguments. The deployer becomes the
+   immutable owner.
+2. **`NullSignalReactive(address heartbeatEmitter_, uint256 heartbeatTimeout_)`** on Lasna
+   — the deployed emitter address and the chosen timeout (bounds `10` seconds to `30 days`).
+3. **`ProtectedService(IPayable callbackProxy_, address callbackSender_)`** on Base Sepolia
+   — the verified proxy `0x476F44b11F5C942c58f4c8E3d0300E5710743585` and the deployed
+   Reactive address.
+
+### Deployment order
+
+1. Deploy `HeartbeatEmitter` on Base Sepolia.
+2. Deploy `NullSignalReactive` on Lasna with the emitter address + timeout.
+3. Deploy `ProtectedService` on Base Sepolia with the proxy + reactive address.
+4. Call `setCallbackRecipient` on the reactive (this starts the liveness clock).
+5. Fund the reactive via `SYSTEM.depositTo(address)`.
+6. Fund the destination via the proxy's `depositTo(address)`.
+7. Verify source on Sourcify/Basescan.
+8. Record addresses/txs here.
+
+### Pre-deployment checklist
 
 - [ ] Owner confirms deployer address.
 - [ ] Owner funds Base Sepolia ETH (0.25–0.5 ETH recommended).
@@ -73,17 +102,7 @@ These are third-party contracts/transactions observed read-only to prove the mec
 - [ ] Final source review and constructor args approved.
 - [ ] Re-query system/proxy config.
 - [ ] Confirm `.env`/keystore is gitignored; no secrets in repo.
-
-### Deployment order
-
-1. Deploy `HeartbeatEmitter` on Base Sepolia.
-2. Deploy `NullSignalReactive` on Lasna with emitter address + timeout.
-3. Deploy `ProtectedService` on Base Sepolia with proxy + reactive address.
-4. Call `setCallbackRecipient` on reactive.
-5. Fund reactive via `SYSTEM.depositTo(address)`.
-6. Fund destination via proxy `depositTo(address)`.
-7. Verify source on Sourcify/Basescan.
-8. Record addresses/txs here.
+- [ ] Explicit Phase 2 approval recorded.
 
 ### Post-deployment verification
 

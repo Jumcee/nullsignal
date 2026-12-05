@@ -97,7 +97,7 @@
     preview: null,
     timelineError: null,
     lastUpdated: null,
-    wallet: { account: null, chainId: null },
+    wallet: { account: null, chainId: null, tx: null },
   };
 
   const blockTsCache = new Map();
@@ -414,6 +414,7 @@
       logIndex: asBig(log.logIndex),
       txHash: log.transactionHash || null,
       ts: null,
+      eventTs: null,
       tone: 'muted',
       kind: 'intent',
       name: 'Event',
@@ -438,7 +439,7 @@
           kind: 'liveness',
           tone: 'warn',
           name: 'Silence detected',
-          ts: word(0),
+          eventTs: word(0),
           detail: 'heartbeat aged past the timeout',
         };
       case TOPICS.recoveryHeartbeat:
@@ -482,7 +483,7 @@
           kind: 'intent',
           tone: 'ok',
           name: 'Reactive resumed',
-          ts: word(0),
+          eventTs: word(0),
           detail: 'two recovery heartbeats accepted; resume requested',
         };
       case TOPICS.recipientUpdated:
@@ -501,7 +502,7 @@
           kind: 'destination',
           tone: 'paused',
           name: 'Destination paused',
-          ts: word(1),
+          eventTs: word(1),
           seq: word(0),
           detail: `isPaused() = true · seq ${word(0)}`,
         };
@@ -511,7 +512,7 @@
           kind: 'destination',
           tone: 'ok',
           name: 'Destination resumed',
-          ts: word(1),
+          eventTs: word(1),
           seq: word(0),
           detail: `isPaused() = false · seq ${word(0)}`,
         };
@@ -582,27 +583,57 @@
       }
     });
 
-    decoded.sort((a, b) => {
-      const blockA = a.block == null ? 0 : Number(a.block);
-      const blockB = b.block == null ? 0 : Number(b.block);
-      if (blockA !== blockB) return blockA - blockB;
-      return Number(a.logIndex == null ? 0n : a.logIndex) - Number(b.logIndex == null ? 0n : b.logIndex);
-    });
+    // Block numbers are only comparable within one chain. Cap each chain separately, then
+    // order the merged view by each event's own block timestamp after hydration.
+    const byChain = new Map();
+    for (const event of decoded) {
+      if (!byChain.has(event.chainKey)) byChain.set(event.chainKey, []);
+      byChain.get(event.chainKey).push(event);
+    }
 
-    const capped = decoded.slice(-160);
-    await hydrateBlockTimestamps(capped);
+    const perChainCap = Math.max(40, Math.floor(160 / Math.max(1, byChain.size)));
+    const selected = [];
+    for (const events of byChain.values()) {
+      events.sort((a, b) => {
+        const blockA = a.block == null ? -1n : a.block;
+        const blockB = b.block == null ? -1n : b.block;
+        if (blockA !== blockB) return blockA < blockB ? -1 : 1;
+        return Number(a.logIndex == null ? 0n : a.logIndex) - Number(b.logIndex == null ? 0n : b.logIndex);
+      });
+      selected.push(...events.slice(-perChainCap));
+    }
+
+    await hydrateBlockTimestamps(selected);
+
+    const timestamped = selected.filter((event) => event.ts != null);
+    const unknown = selected.filter((event) => event.ts == null);
+
+    timestamped.sort((a, b) => {
+      const tsA = Number(a.ts);
+      const tsB = Number(b.ts);
+      if (tsA !== tsB) return tsA - tsB;
+      // Equal timestamps: use block/log order inside a chain. Across chains, use a stable
+      // chain-key tiebreak instead of comparing unrelated block numbers.
+      if (a.chainKey === b.chainKey) {
+        const blockA = a.block == null ? -1n : a.block;
+        const blockB = b.block == null ? -1n : b.block;
+        if (blockA !== blockB) return blockA < blockB ? -1 : 1;
+        return Number(a.logIndex == null ? 0n : a.logIndex) - Number(b.logIndex == null ? 0n : b.logIndex);
+      }
+      return a.chainKey < b.chainKey ? -1 : a.chainKey > b.chainKey ? 1 : 0;
+    });
 
     if (!decoded.length && errors.length) {
       throw new Error(errors.join(' · '));
     }
     state.timelineError = errors.length ? errors.join(' · ') : null;
-    return capped;
+    return timestamped.concat(unknown);
   }
 
   async function hydrateBlockTimestamps(events) {
     const needed = new Map();
     for (const event of events) {
-      if (event.ts != null || event.block == null) continue;
+      if (event.block == null) continue;
       const key = `${event.chainKey}:${event.block}`;
       if (blockTsCache.has(key)) continue;
       if (!needed.has(event.chainKey)) needed.set(event.chainKey, new Set());
@@ -611,25 +642,29 @@
 
     await Promise.all(
       [...needed.entries()].map(async ([chainKey, blocks]) => {
-        const numbers = [...blocks].slice(0, 40);
-        const calls = numbers.map((block) => ({
-          method: 'eth_getBlockByNumber',
-          params: ['0x' + block.toString(16), false],
-        }));
-        try {
-          const results = await batch(chainKey === 'lasna' ? state.config.lasnaRpc : state.config.baseRpc, calls);
-          numbers.forEach((block, index) => {
-            const ts = blockTimestampOf(results[index]);
-            if (ts != null) blockTsCache.set(`${chainKey}:${block}`, ts);
-          });
-        } catch (_) {
-          /* timestamps are optional; keep block numbers visible */
+        const numbers = [...blocks];
+        const url = chainKey === 'lasna' ? state.config.lasnaRpc : state.config.baseRpc;
+        for (let offset = 0; offset < numbers.length; offset += 40) {
+          const chunk = numbers.slice(offset, offset + 40);
+          const calls = chunk.map((block) => ({
+            method: 'eth_getBlockByNumber',
+            params: ['0x' + block.toString(16), false],
+          }));
+          try {
+            const results = await batch(url, calls);
+            chunk.forEach((block, index) => {
+              const ts = blockTimestampOf(results[index]);
+              if (ts != null) blockTsCache.set(`${chainKey}:${block}`, ts);
+            });
+          } catch (_) {
+            /* timestamps are optional; those events stay in the unknown-time group */
+          }
         }
       }),
     );
 
     for (const event of events) {
-      if (event.ts != null || event.block == null) continue;
+      if (event.block == null) continue;
       const cached = blockTsCache.get(`${event.chainKey}:${event.block}`);
       if (cached != null) event.ts = cached;
     }
@@ -1010,17 +1045,43 @@
     return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(address)}</a>`;
   }
 
+  function chainLabel(chainId) {
+    if (!chainId) return 'an unknown network';
+    const found = Object.values(CHAINS).find((c) => c.hex.toLowerCase() === String(chainId).toLowerCase());
+    return found ? found.name : `chain ${chainId}`;
+  }
+
+  function walletErrorMessage(error) {
+    const code = error && error.code;
+    const raw =
+      (error && error.message) ||
+      (typeof error === 'string' ? error : '') ||
+      'Unknown wallet error';
+    if (code === 4001) return 'Request rejected in the wallet.';
+    if (code === -32002) return 'A wallet request is already pending. Open the wallet and finish it.';
+    if (code === 4902) return 'The wallet does not recognize the requested chain.';
+    if (code === 4901) return 'The wallet is disconnected from the requested chain.';
+    return raw;
+  }
+
+  function txHint() {
+    const tx = state.wallet.tx;
+    if (!tx || !tx.hash) return '';
+    if (tx.status === 'submitted') return ` Pending ${shortHash(tx.hash)} — submitted, not confirmed.`;
+    if (tx.status === 'confirmed') {
+      const block = tx.blockNumber == null ? null : asBig(tx.blockNumber);
+      return ` Confirmed ${shortHash(tx.hash)}${block != null ? ` in block ${block.toString()}` : ''}.`;
+    }
+    if (tx.status === 'reverted') return ` Reverted on-chain ${shortHash(tx.hash)}.`;
+    return ` Unconfirmed ${shortHash(tx.hash)} — no receipt yet.`;
+  }
+
   function renderWallet() {
     const account = state.wallet.account;
     const connectBtn = $('connectBtn');
     if (connectBtn) connectBtn.textContent = account ? 'Reconnect / switch account' : 'Connect wallet';
 
-    const chainName = (() => {
-      const chainId = state.wallet.chainId;
-      if (!chainId) return null;
-      const found = Object.values(CHAINS).find((c) => `0x${c.id.toString(16)}` === chainId.toLowerCase());
-      return found ? found.name : `chain ${chainId}`;
-    })();
+    const chainName = state.wallet.chainId ? chainLabel(state.wallet.chainId) : null;
 
     setText(
       'walletStatus',
@@ -1063,36 +1124,39 @@
     const account = state.wallet.account;
     button.disabled = true;
     hint.className = 'muted small';
+    const setHint = (text) => {
+      hint.textContent = `${text}${txHint()}`;
+    };
 
     if (state.preview) {
       button.textContent = 'Reassert state';
-      hint.textContent = 'Preview mode: no transaction can be sent.';
+      setHint('Preview mode: no transaction can be sent.');
       return;
     }
     if (!snap || !snap.lasna || !snap.lasna.ok) {
       button.textContent = 'Reassert state';
-      hint.textContent = 'Configure the Reactive contract on Lasna first.';
+      setHint('Configure the Reactive contract on Lasna first.');
       return;
     }
     if (!account) {
       button.textContent = 'Reassert state';
-      hint.textContent = 'Connect a wallet on Lasna to check owner access.';
+      setHint('Connect a wallet on Lasna to check owner access.');
       return;
     }
     if (!snap.lasna.owner) {
       button.textContent = 'Reassert state';
-      hint.textContent = 'Owner read unavailable.';
+      setHint('Owner read unavailable.');
       return;
     }
     if (account.toLowerCase() !== snap.lasna.owner.toLowerCase()) {
       button.textContent = 'Reassert state';
-      hint.textContent = 'Only the Reactive contract owner can reassert.';
+      setHint('Only the Reactive contract owner can reassert.');
       return;
     }
 
     button.disabled = false;
     button.textContent = `Reassert ${snap.lasna.stale ? 'pause' : 'resume'} (owner)`;
-    hint.textContent = 'Owner verified. This sends one Lasna transaction; it does not prove delivery.';
+    setHint('Owner verified. This sends one Lasna transaction; it does not prove delivery.');
   }
 
   function renderTimeline() {
@@ -1103,27 +1167,35 @@
     if (!list || !empty || !meta || !error) return;
 
     const filtered = state.events.filter((event) => state.filter === 'all' || event.kind === state.filter);
+    const timed = filtered.filter((event) => event.ts != null);
+    const untimed = filtered.filter((event) => event.ts == null);
 
     if (state.preview) {
       meta.textContent = `Simulated preview · ${filtered.length} sample event${filtered.length === 1 ? '' : 's'} · newest first`;
     } else if (!state.snapshot) {
       meta.textContent = 'No data loaded.';
     } else {
-      meta.textContent = `${filtered.length} event${filtered.length === 1 ? '' : 's'} in the lookback window · newest first`;
+      const unknownNote = untimed.length
+        ? ` · ${untimed.length} without a block timestamp (listed last)`
+        : '';
+      meta.textContent = `${filtered.length} event${filtered.length === 1 ? '' : 's'} in the lookback window · newest first${unknownNote}`;
     }
 
     error.textContent = state.timelineError || '';
     empty.classList.toggle('hidden', filtered.length > 0);
     list.innerHTML = '';
 
-    const ordered = filtered.slice().reverse();
+    // Timestamped events are shown newest first. Events whose own chain did not return a
+    // block timestamp are kept out of that ordering and listed separately below.
+    const ordered = timed.slice().reverse().concat(untimed);
     for (const event of ordered) {
       const li = document.createElement('li');
-      li.className = 'timeline-item';
+      const missingTime = event.ts == null;
+      li.className = `timeline-item${missingTime ? ' is-untimed' : ''}`;
       li.dataset.kind = event.kind;
 
-      const time = event.ts == null ? '—' : fmtShortTime(event.ts);
-      const fullTime = event.ts == null ? 'timestamp unavailable' : fmtTime(event.ts);
+      const time = missingTime ? 'unknown' : fmtShortTime(event.ts);
+      const fullTime = missingTime ? 'block timestamp unavailable; not used for ordering' : fmtTime(event.ts);
       const chain = CHAINS[event.chainKey] || CHAINS.base;
       const txLink =
         event.txHash && !event.sample
@@ -1131,13 +1203,14 @@
           : '';
       const blockLabel =
         event.block == null ? '' : `<span class="muted small">block ${esc(event.block.toString())}</span>`;
+      const unknownChip = missingTime ? '<span class="chip chip-warn">time unknown</span>' : '';
       const sampleChip = event.sample ? '<span class="chip chip-sample">sample</span>' : '';
 
       li.innerHTML = `
         <span class="tl-time" title="${esc(fullTime)}">${esc(time)}</span>
         <span class="tl-dot dot dot-${esc(event.tone || 'muted')}"></span>
         <div class="tl-body">
-          <div class="tl-title">${esc(event.name)} <span class="chip ${chain.chip}">${esc(chain.short)}</span>${sampleChip}</div>
+          <div class="tl-title">${esc(event.name)} <span class="chip ${chain.chip}">${esc(chain.short)}</span>${unknownChip}${sampleChip}</div>
           <div class="tl-detail">${esc(event.detail)}</div>
         </div>
         <div class="tl-links">${txLink}${blockLabel}</div>
@@ -1203,15 +1276,53 @@
       renderWallet();
       updateReassert();
     } catch (error) {
-      toast(`Wallet connection not completed: ${error && error.message ? error.message : error}`, true);
+      toast(`Wallet connection not completed: ${walletErrorMessage(error)}`, true);
     }
   }
 
+  async function waitForReceipt(url, txHash, { timeoutMs = 120000, intervalMs = 2500 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    let lastError = null;
+    let sawResponse = false;
+    while (Date.now() < deadline) {
+      let json;
+      try {
+        json = await rpcFetch(url, {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'eth_getTransactionReceipt',
+          params: [txHash],
+        });
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+        continue;
+      }
+      if (json && json.error) throw new Error(json.error.message || 'receipt lookup failed');
+      sawResponse = true;
+      if (json && json.result) return json.result;
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    }
+    if (!sawResponse && lastError) throw lastError;
+    return null;
+  }
+
+  function receiptStatusOf(receipt) {
+    if (!receipt || typeof receipt !== 'object') return null;
+    return asBig(receipt.status);
+  }
+
   async function ensureChain(chainKey) {
-    if (!window.ethereum) throw new Error('No injected wallet found');
+    if (!window.ethereum) throw new Error('No injected wallet found.');
     const chain = CHAINS[chainKey];
+
     const current = await window.ethereum.request({ method: 'eth_chainId' });
-    if (String(current).toLowerCase() === chain.hex.toLowerCase()) return;
+    if (String(current).toLowerCase() === chain.hex.toLowerCase()) {
+      state.wallet.chainId = current;
+      renderWallet();
+      return chain;
+    }
+
     try {
       await window.ethereum.request({
         method: 'wallet_switchEthereumChain',
@@ -1219,23 +1330,46 @@
       });
     } catch (error) {
       const code = error && error.code;
-      if (code === 4902 || /unrecognized|not added|unknown chain/i.test((error && error.message) || '')) {
+      const message = (error && error.message) || '';
+      if (code === 4902 || /unrecognized|not added|unknown chain|try adding/i.test(message)) {
+        try {
+          await window.ethereum.request({
+            method: 'wallet_addEthereumChain',
+            params: [
+              {
+                chainId: chain.hex,
+                chainName: chain.name,
+                nativeCurrency: chain.currency,
+                rpcUrls: [chain.rpc],
+                blockExplorerUrls: [chain.explorer],
+              },
+            ],
+          });
+        } catch (addError) {
+          const addMessage = (addError && addError.message) || '';
+          if (!/already|exists|added/i.test(addMessage)) {
+            throw new Error(`Could not add ${chain.name}: ${walletErrorMessage(addError)}`);
+          }
+        }
+        // Some wallets add the chain without switching to it, so switch again explicitly.
         await window.ethereum.request({
-          method: 'wallet_addEthereumChain',
-          params: [
-            {
-              chainId: chain.hex,
-              chainName: chain.name,
-              nativeCurrency: chain.currency,
-              rpcUrls: [chain.rpc],
-              blockExplorerUrls: [chain.explorer],
-            },
-          ],
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: chain.hex }],
         });
       } else {
-        throw error;
+        throw new Error(walletErrorMessage(error));
       }
     }
+
+    const after = await window.ethereum.request({ method: 'eth_chainId' });
+    state.wallet.chainId = after;
+    renderWallet();
+    if (String(after).toLowerCase() !== chain.hex.toLowerCase()) {
+      throw new Error(
+        `Wallet is still on ${chainLabel(after)}; switch to ${chain.name} (${chain.id}) and retry.`,
+      );
+    }
+    return chain;
   }
 
   async function reassert() {
@@ -1257,9 +1391,10 @@
       return;
     }
 
+    let txHash;
     try {
       await ensureChain('lasna');
-      const txHash = await window.ethereum.request({
+      txHash = await window.ethereum.request({
         method: 'eth_sendTransaction',
         params: [
           {
@@ -1269,11 +1404,65 @@
           },
         ],
       });
-      toast(`Reassert submitted: ${shortHash(txHash)}. Waiting for reads; submitted is not confirmed.`);
-      setTimeout(() => refresh({ silent: true }), 5000);
     } catch (error) {
-      toast(`Reassert not sent: ${error && error.message ? error.message : error}`, true);
+      toast(`Reassert not sent: ${walletErrorMessage(error)}`, true);
+      return;
     }
+
+    if (typeof txHash !== 'string' || !txHash) {
+      toast(
+        'The wallet returned no transaction hash. No confirmation was observed; check the wallet before retrying.',
+        true,
+      );
+      return;
+    }
+
+    state.wallet.tx = { hash: txHash, status: 'submitted', blockNumber: null };
+    updateReassert();
+    toast(
+      `Reassert submitted: ${shortHash(txHash)}. Waiting for a receipt; submitted is not confirmed.`,
+    );
+
+    let receipt;
+    try {
+      receipt = await waitForReceipt(state.config.lasnaRpc, txHash);
+    } catch (error) {
+      state.wallet.tx = { hash: txHash, status: 'unknown', blockNumber: null };
+      updateReassert();
+      toast(
+        `Reassert ${shortHash(txHash)} was submitted, but the receipt lookup failed: ${walletErrorMessage(error)}. Still unconfirmed.`,
+        true,
+      );
+      return;
+    }
+
+    if (!receipt) {
+      state.wallet.tx = { hash: txHash, status: 'unknown', blockNumber: null };
+      updateReassert();
+      toast(
+        `Reassert ${shortHash(txHash)} was submitted but no receipt arrived within 120s. It is still unconfirmed; check the Lasna explorer.`,
+        true,
+      );
+      return;
+    }
+
+    const status = receiptStatusOf(receipt);
+    const block = asBig(receipt.blockNumber);
+    if (status === 1n) {
+      state.wallet.tx = { hash: txHash, status: 'confirmed', blockNumber: receipt.blockNumber };
+      toast(
+        `Reassert confirmed${block != null ? ` in Lasna block ${block.toString()}` : ''} (${shortHash(txHash)}).`,
+      );
+    } else if (status === 0n) {
+      state.wallet.tx = { hash: txHash, status: 'reverted', blockNumber: receipt.blockNumber };
+      toast(`Reassert reverted on Lasna (${shortHash(txHash)}). No state change was confirmed.`, true);
+    } else {
+      state.wallet.tx = { hash: txHash, status: 'unknown', blockNumber: receipt.blockNumber };
+      toast(`Receipt for ${shortHash(txHash)} had no readable status; do not treat it as success.`, true);
+    }
+    updateReassert();
+    renderWallet();
+    await refresh({ silent: true });
   }
 
   // ---------------------------------------------------------------------------
