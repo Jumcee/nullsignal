@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>NullSignal — requested vs observed</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="previewBanner" class="preview-banner hidden" role="status">
+    <strong>SIMULATED PREVIEW</strong>
+    <span>Sample UI data only. Not chain state, not a callback confirmation, and not a deployment.</span>
+    <button id="exitPreviewBtn" class="btn btn-ghost btn-sm" type="button">Exit preview</button>
+  </div>
+
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <div class="brand-name">NullSignal</div>
+          <div class="brand-sub">cross-chain liveness watchdog</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="statusPill" class="pill pill-muted">Not configured</span>
+        <button id="refreshBtn" class="btn" type="button">Refresh</button>
+        <button id="previewBtn" class="btn" type="button">Preview demo</button>
+        <button id="settingsBtn" class="btn" type="button" aria-expanded="false">Settings</button>
+      </div>
+    </header>
+
+    <section id="settingsPanel" class="panel settings hidden" aria-label="Settings">
+      <div class="panel-head">
+        <h2>Connection settings</h2>
+        <button id="closeSettings" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <p class="muted small">
+        Stored only in this browser. Leave addresses blank until the contracts are deployed; the
+        dashboard will show an honest unconfigured state instead of sample data.
+      </p>
+      <form id="settingsForm" class="settings-grid">
+        <label>
+          <span>Lasna RPC</span>
+          <input id="lasnaRpc" type="url" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          <span>Base Sepolia RPC</span>
+          <input id="baseRpc" type="url" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          <span>Reactive contract (Lasna)</span>
+          <input id="reactiveAddress" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          <span>ProtectedService (Base Sepolia)</span>
+          <input id="destinationAddress" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          <span>HeartbeatEmitter (Base Sepolia)</span>
+          <input id="emitterAddress" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          <span>Timeline lookback (blocks)</span>
+          <input id="lookback" type="number" min="100" max="200000" step="100" />
+        </label>
+        <div class="settings-actions">
+          <button class="btn btn-primary" type="submit">Save and refresh</button>
+          <button id="clearSettings" class="btn btn-ghost" type="button">Reset</button>
+          <span id="settingsError" class="error-text" role="alert"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="previewPanel" class="panel preview-panel hidden" aria-label="Simulated preview">
+      <div class="panel-head">
+        <h2>Simulated walkthrough</h2>
+        <span class="chip chip-sample">Sample data</span>
+      </div>
+      <p class="muted small">
+        These scenarios illustrate the states this dashboard distinguishes. They are not chain
+        reads, not transaction receipts, and not callback confirmations. The amber banner stays
+        visible for as long as preview mode is on.
+      </p>
+      <div id="previewScenarios" class="preview-scenarios"></div>
+    </section>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">The differentiator</p>
+        <h1>
+          Most monitors tell you that something went wrong.
+          <span>NullSignal checks whether the protective action actually happened.</span>
+        </h1>
+        <p class="lede">
+          A callback request is an intent. A destination read is evidence. This dashboard keeps
+          those two facts separate, then shows the gap when they disagree.
+        </p>
+      </section>
+
+      <section id="verdict" class="verdict verdict-muted" aria-live="polite">
+        <div class="verdict-main">
+          <div class="verdict-kicker">Requested vs observed</div>
+          <h2 id="verdictTitle">Configure the contracts to begin</h2>
+          <p id="verdictBody">
+            Add the Reactive and destination addresses in Settings. Nothing is inferred from a
+            requested callback alone.
+          </p>
+          <div id="verdictMeta" class="verdict-meta"></div>
+        </div>
+        <div class="verdict-actions">
+          <button id="reassertBtn" class="btn btn-primary" type="button" disabled>Reassert state</button>
+          <div id="reassertHint" class="muted small">Connect a wallet on Lasna to check owner access.</div>
+        </div>
+      </section>
+
+      <section class="facts" aria-label="The three facts">
+        <article id="factLiveness" class="fact">
+          <div class="fact-head">
+            <span class="fact-index">01</span>
+            <span class="chain chip chip-base">Base Sepolia</span>
+          </div>
+          <div class="fact-label">Heartbeat / liveness</div>
+          <div class="fact-value"><span id="liveDot" class="dot dot-muted"></span><span id="liveState">Unknown</span></div>
+          <div class="fact-grid">
+            <div><dt>Last heartbeat</dt><dd id="liveLast">—</dd></div>
+            <div><dt>Age</dt><dd id="liveAge">—</dd></div>
+            <div><dt>Timeout</dt><dd id="liveTimeout">—</dd></div>
+            <div><dt>Nonce</dt><dd id="liveNonce">—</dd></div>
+          </div>
+          <div class="fact-foot">
+            <span id="liveSource" class="chip chip-sim">MVP simulated source</span>
+            <span id="livenessError" class="error-text"></span>
+          </div>
+        </article>
+
+        <article id="factIntent" class="fact">
+          <div class="fact-head">
+            <span class="fact-index">02</span>
+            <span class="chain chip chip-lasna">Reactive Lasna</span>
+          </div>
+          <div class="fact-label">Reactive Network's intended action</div>
+          <div class="fact-value"><span id="intentAction">—</span></div>
+          <div class="fact-grid">
+            <div><dt>Stale</dt><dd id="intentStale">—</dd></div>
+            <div><dt>Callback sequence</dt><dd id="intentSeq">—</dd></div>
+            <div><dt>Recovery</dt><dd id="intentRecovery">—</dd></div>
+            <div><dt>Recipient</dt><dd id="intentRecipient" class="mono">—</dd></div>
+          </div>
+          <div class="fact-foot">
+            <span class="chip">Intent, not proof</span>
+            <span id="intentError" class="error-text"></span>
+          </div>
+        </article>
+
+        <article id="factActual" class="fact">
+          <div class="fact-head">
+            <span class="fact-index">03</span>
+            <span class="chain chip chip-base">Base Sepolia</span>
+          </div>
+          <div class="fact-label">Actual destination state</div>
+          <div class="fact-value"><span id="actualDot" class="dot dot-muted"></span><span id="actualState">Unknown</span></div>
+          <div class="fact-grid">
+            <div><dt>isPaused()</dt><dd id="actualPaused">—</dd></div>
+            <div><dt>Applied sequence</dt><dd id="actualSeq">—</dd></div>
+            <div><dt>Last transition</dt><dd id="actualTransition">—</dd></div>
+            <div><dt>Protected actions</dt><dd id="actualActions">—</dd></div>
+          </div>
+          <div class="fact-foot">
+            <span class="chip">Observed on-chain</span>
+            <span id="actualError" class="error-text"></span>
+          </div>
+        </article>
+      </section>
+
+      <section class="panel flow-panel" aria-label="Expected flow">
+        <div class="panel-head">
+          <h2>Expected flow</h2>
+          <span id="flowSummary" class="muted small">A request is not a confirmation.</span>
+        </div>
+        <ol id="flowSteps" class="flow-steps">
+          <li data-step="0"><span class="flow-num">1</span><div><strong>Heartbeat</strong><small>Base Sepolia emits a monotonic pulse.</small></div></li>
+          <li data-step="1"><span class="flow-num">2</span><div><strong>Silence detected</strong><small>Lasna sees no valid pulse within the timeout and requests a pause.</small></div></li>
+          <li data-step="2"><span class="flow-num">3</span><div><strong>Destination pauses</strong><small>Bridge injects the Reactive sender; the proxy forwards; the service observes the pause.</small></div></li>
+          <li data-step="3"><span class="flow-num">4</span><div><strong>Two distinct heartbeats</strong><small>Recovery requires two newer nonces, so one stray pulse cannot resume the service.</small></div></li>
+          <li data-step="4"><span class="flow-num">5</span><div><strong>Service resumes</strong><small>A resume is requested and the destination state is read back.</small></div></li>
+        </ol>
+        <p class="flow-note">
+          The MVP heartbeat emitter is an owner-triggered demo source, not a production oracle.
+          Silence is only as trustworthy as the source that is supposed to break it.
+        </p>
+      </section>
+
+      <div class="grid">
+        <section class="panel timeline-panel" aria-label="Event timeline">
+          <div class="panel-head">
+            <h2>Event timeline</h2>
+            <div class="filters" role="group" aria-label="Filter timeline">
+              <button class="chip chip-btn is-on" data-filter="all" type="button">All</button>
+              <button class="chip chip-btn" data-filter="liveness" type="button">Liveness</button>
+              <button class="chip chip-btn" data-filter="intent" type="button">Intent</button>
+              <button class="chip chip-btn" data-filter="destination" type="button">Destination</button>
+            </div>
+          </div>
+          <div id="timelineMeta" class="muted small">No data loaded.</div>
+          <ol id="timelineList" class="timeline"></ol>
+          <div id="timelineEmpty" class="empty">No events to show yet.</div>
+          <div id="timelineError" class="error-text"></div>
+        </section>
+
+        <aside class="side">
+          <section class="panel" aria-label="Wallet and owner controls">
+            <div class="panel-head"><h2>Owner control</h2></div>
+            <p class="muted small">
+              Reassert re-requests the callback matching the current stale state with a fresh
+              sequence. It does not change the Reactive state. Check the destination first.
+            </p>
+            <button id="connectBtn" class="btn btn-primary full" type="button">Connect wallet</button>
+            <div id="walletStatus" class="wallet-status muted small">No wallet connected.</div>
+            <div id="ownerNote" class="owner-note"></div>
+            <div class="divider"></div>
+            <p class="muted small">
+              This button only becomes actionable when the connected account is the Reactive
+              contract owner. It never signs automatically.
+            </p>
+          </section>
+
+          <section class="panel" aria-label="Deployment">
+            <div class="panel-head"><h2>Deployment</h2></div>
+            <dl class="deploy-list">
+              <div><dt>Reactive · Lasna</dt><dd id="depReactive" class="mono">Not configured</dd></div>
+              <div><dt>Destination · Base</dt><dd id="depDestination" class="mono">Not configured</dd></div>
+              <div><dt>Emitter · Base</dt><dd id="depEmitter" class="mono">Not configured</dd></div>
+            </dl>
+            <p class="muted small">
+              No deployment evidence is displayed until real addresses and transactions exist.
+            </p>
+          </section>
+        </aside>
+      </div>
+
+      <section class="panel states" aria-label="State machine">
+        <div class="panel-head">
+          <h2>States this dashboard distinguishes</h2>
+          <span class="muted small">Derived from reads; timeline events are evidence.</span>
+        </div>
+        <div class="state-grid">
+          <div class="state-card"><span class="dot dot-ok"></span><strong>Healthy</strong><p>Heartbeat age is inside the timeout.</p></div>
+          <div class="state-card"><span class="dot dot-warn"></span><strong>Stale</strong><p>Silence crossed the timeout on Lasna.</p></div>
+          <div class="state-card"><span class="dot dot-warn"></span><strong>Pause requested</strong><p>Intent and sequence exist; destination state is unconfirmed.</p></div>
+          <div class="state-card"><span class="dot dot-paused"></span><strong>Destination paused</strong><p><code>isPaused()</code> is true on Base Sepolia.</p></div>
+          <div class="state-card"><span class="dot dot-warn"></span><strong>Recovering</strong><p>One of two distinct newer heartbeats accepted.</p></div>
+          <div class="state-card"><span class="dot dot-ok"></span><strong>Resumed</strong><p>Resume requested and the destination is live again.</p></div>
+        </div>
+        <div class="divergence-note">
+          <strong>Divergence is the point.</strong>
+          If Reactive is stale but the destination is still live, NullSignal says so instead of
+          printing a green checkmark for a callback request.
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>NullSignal testnet MVP · local implementation, not audited, not production-ready.</span>
+      <span id="lastUpdated">No refresh yet.</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
