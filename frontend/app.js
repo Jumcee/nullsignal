@@ -16,7 +16,7 @@
       name: 'Reactive Lasna',
       rpc: 'https://lasna-rpc.rnk.dev/',
       explorer: 'https://lasna.reactscan.net',
-      currency: { name: 'REACT', symbol: 'REACT', decimals: 18 },
+      currency: { name: 'lREACT', symbol: 'lREACT', decimals: 18 },
       chip: 'chip-lasna',
       short: 'Lasna',
     },

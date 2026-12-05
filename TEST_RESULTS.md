@@ -1,282 +1,219 @@
 # NullSignal — Test Results
 
-**Last updated:** 2026-12-04 (Phase 0)
-**Status:** Phase 0 evidence only. No NullSignal unit tests or deployments yet.
+**Last updated:** 2026-12-05 (final controlled live cycle completed)
+**Status:** Phase 0 live evidence, Phase 1 local unit tests, and the NullSignal live deployment
+cycle are recorded below. The controlled timeout → pause → recovery → resume →
+`protectedAction()` cycle passed.
 
-> Never claim a test passed unless the exact command was run and the result is recorded here. Include the command, exit code, and a short result summary.
-
----
-
-## 1. Phase 0 commands and results
-
-### 1.1 Repository inspection
-
-```bash
-cd /mnt/d/Jumcee/Hackathons/nullsignal
-git status --short --branch
-git log --oneline -3
-ls -la
-```
-
-**Result (Phase 0 start):**
-
-- Branch: `main...origin/main`
-- Latest commit: `10c057f chore: add NullSignal buildathon instructions`
-- Files: `CODEX_RESUME_PROMPT.md`, `NULLSIGNAL_MASTER_BUILD_PROMPT.md`, `SUBMISSION_CHECKLIST.md`
-- No `.gitignore`, no app code, no existing tracking files.
-
-**Exit code:** `0`
+> Never claim a test passed unless the exact command was run and the result is recorded here.
+> Include the command, exit code, and a short result summary.
 
 ---
 
-### 1.2 Toolchain versions
+## 1. Phase 0 evidence (summary)
+
+The full Phase 0 evidence is in `PHASE0_FEASIBILITY_REPORT.md`. Key verified results:
+
+| Evidence | Result |
+|---|---|
+| Foundry compile proof | PASS (exit `0`, solc `0.8.38`) |
+| Lasna `Cron10` live event | PASS |
+| Third-party `Cron10` → Reactive tx | PASS |
+| Third-party `CallbackRequest` to Base Sepolia | PASS |
+| Base Sepolia callback delivery | PASS |
+| Callback sender injection | PASS |
+| Base Sepolia proxy auth/config | PASS |
+| RPC CORS | PASS |
+
+Toolchain: Foundry `1.9.0`; Lasna chain ID `5318007`; Base Sepolia chain ID `84532`;
+Base Sepolia callback proxy `0x476F44b11F5C942c58f4c8E3d0300E5710743585`.
+
+---
+
+## 2. Phase 1 local unit tests
+
+### 2.1 Environment
 
 ```bash
-/home/jumcee/.foundry/bin/forge --version
+cd /mnt/d/Jumcee/Hackathons/nullsignal/contracts
+export PATH=/home/jumcee/.foundry/bin:$PATH
+forge --version
 ```
 
-**Result:**
+**Result:** Foundry `1.9.0`.
+
+Dependencies:
+
+- `reactive-lib-omni` `v0.1.0`, commit `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8`.
+- `forge-std` pinned nested submodule.
+- `solc 0.8.38`, EVM target `cancun`.
+
+---
+
+### 2.2 `forge build`
+
+```bash
+forge build
+```
+
+**Result (final run, 2026-12-05):**
 
 ```text
-forge Version: 1.9.0
-Commit SHA: 6056c5845d34205a83cf7108042adb137325c9df
-Build Timestamp: 2026-11-02T20:28:32.434285913Z (1793651312)
-Build Profile: dist
+Compiling 37 files with Solc 0.8.38
+Solc 0.8.38 finished in 30.85s
+Compiler run successful!
 ```
 
 **Exit code:** `0`
 
+---
+
+### 2.3 `forge test`
+
 ```bash
-/mnt/c/Program\ Files/nodejs/node.exe --version
-cmd.exe /c npm --version
+forge test
 ```
 
-**Result:**
+**Result (final run, 2026-12-05):**
 
-- Node: `v20.17.0`
-- npm: `10.8.3`
-- Linux `node`: not on `PATH`
+```text
+Ran 4 test suites in 170.76ms (252.51ms CPU time): 91 tests passed, 0 failed, 0 skipped (91 total tests)
+```
+
+**Exit code:** `0`
+
+Suite-level results:
+
+- `HeartbeatEmitterTest`: 8 passed.
+- `NullSignalLoopTest`: 5 passed.
+- `NullSignalReactiveTest`: 55 passed.
+- `ProtectedServiceTest`: 23 passed.
+
+The current suite includes the sequence-ordered callback design, old-pause-after-newer-resume
+rejection, `reassertState()` recovery, full local loop delivery, callback-method failure not
+counting as success, and callback-request rollback. The earlier 69-test list is superseded; the
+final count is 91.
 
 ---
 
-### 1.3 Local compile proof
+### 2.4 `forge fmt --check`
 
 ```bash
-cd /tmp/opencode/ns-compile-proof
-/home/jumcee/.foundry/bin/forge build
+forge fmt --check
 ```
 
-**Result:**
-
-- Compiler: solc `0.8.38+commit.1835d247`
-- “Compiler run successful!”
-- Warnings: `missing-zero-check` on `setCallbackRecipient`; `block-timestamp` comparison in the timeout check.
-- Exit code: `0`
-
-**What this proves:** the current Omni interfaces (`AbstractReactive`, `ISystemContract`, `AbstractCallback`, `IPayable`) and the CRON + callback pattern compile together with Solidity 0.8.38.
-
-**What this does not prove:** runtime behavior, deployment, or live callback delivery for NullSignal.
-
-**Note:** the proof contract is at `/tmp/opencode/ns-compile-proof/src/NullSignalProof.sol` and is **not** part of the NullSignal repository. It is a compile-only artifact.
-
----
-
-### 1.4 Lasna RPC checks
-
-```bash
-cast chain-id --rpc-url https://lasna-rpc.rnk.dev/
-cast code 0x8888888888888888888888888888888888888888 --rpc-url https://lasna-rpc.rnk.dev/
-cast code 0x0000000000000000000000000000000000fffFfF --rpc-url https://lasna-rpc.rnk.dev/
-```
-
-**Result:**
-
-- Chain ID: `5318007`
-- System contract code: present (non-empty)
-- CRON emitter code: present (non-empty)
-- Latest block observed during Phase 0: ~`9,944,208` (increasing)
-- Block time: ~1 second
+**Result:** no output; no formatting diff observed.
 
 **Exit code:** `0`
 
 ---
 
-### 1.5 Base Sepolia RPC checks
+### 2.5 Failures encountered and fixes (local)
 
-```bash
-cast chain-id --rpc-url https://sepolia.base.org
-cast code 0x476F44b11F5C942c58f4c8E3d0300E5710743585 --rpc-url https://sepolia.base.org
-```
+These were genuine local failures, not suppressed tests.
 
-**Result:**
+1. **Build failure: `@inheritdoc` referenced interfaces not directly imported.**
+   - Errors: `Documentation tag @inheritdoc references inexistent contract "ISubscriptionService"` and `"IPayable"`.
+   - Fix: replaced the `@inheritdoc` tags in the mock with plain NatSpec comments.
 
-- Chain ID: `84532`
-- Callback proxy code: present (non-empty)
-- Block time: sub-second (observed consecutive timestamps 0–1 s apart)
-- Gas price: `6 gwei` observed
+2. **Build failure: non-payable `address` converted to a contract with a payable receive.**
+   - Errors on `MockSystemContract(SYSTEM_ADDRESS)` and `IPayable(address(...))`.
+   - Fix: used `payable(...)` in the test conversions.
 
-**Exit code:** `0`
+3. **ProtectedService tests failed because the mock proxy overwrote the function selector.**
+   - Symptom: the destination received selector `0x00000000` and reverted.
+   - Cause: the mock injected the sender at byte offset `32` (start of data), clobbering the 4-byte selector.
+   - Fix: inject at byte offset `36` (first argument after the 4-byte selector) and require a payload length of at least 36.
 
----
+4. **Hardening after review: malformed 32-byte heartbeat data could revert.**
+   - `abi.decode(data, (uint64))` reverts if the upper 24 bytes are non-zero.
+   - Fix: decode as `uint256`, range-check against `type(uint64).max`, and ignore out-of-range values.
 
-### 1.6 Live `Cron10` event verification
+5. **Hardening after review: deployment gap could cause an immediate false pause.**
+   - Fix: the first recipient configuration resets `lastHeartbeatAt` to the current Reactive timestamp.
 
-```bash
-# Read-only RPC query
-eth_getLogs({
-  fromBlock: "0x97b210",
-  toBlock: "0x97b210",
-  address: "0x0000000000000000000000000000000000fffFfF"
-})
-```
+6. **Hardening after review: pause/resume target mismatch.**
+   - Fix: reject recipient changes while `stale` is true.
 
-**Result:**
+7. **Independent review finding: replayed/out-of-order pause could re-pause after resume.**
+   - Fix: add a monotonically increasing `callbackSequence` and reject
+     `sequence <= lastCallbackSequence` on the destination; add `reassertState()` for recovery.
+   - Tests: sequence ordering, old-pause-after-newer-resume rejection, reassert recovery.
 
-- Block `9941520` (`0x97b210`)
-- Tx `0x02ff23b24f5afc26072b78d28d9f9b47a8aab6d32bbbe05728239119f9bd3ca7`
-- `Cron1` topic0 `0xf02d6ea5…b514`
-- `Cron10` topic0 `0x04463f7c…b687`
-- `Cron10` topics `[topic0, 0x…0097b210]`
-- `Cron10` data `0x`
-- `Cron10` `opCode` `2`
-
-**Conclusion:** `Cron10` is live, and its block number is **indexed** in `topic1`; `data` is empty. This contradicts the docs prose but matches the deployed source.
+8. **Independent review finding: mock collapsed the bridge/proxy trust boundary.**
+   - Fix: split the local bridge sender injection from the proxy forwarding behavior and add
+     full local loop tests.
 
 ---
 
-### 1.7 Live third-party subscription and Reactive tx
+## 3. NullSignal live deployment tests
 
-```bash
-# Read-only RPC queries
-eth_getLogs({ fromBlock: "0x97b1be", toBlock: "0x97b1be", address: "0x8888…8888" })
-eth_getTransactionReceipt("0xf1c5a56e31afdedc1b1b37272a9144e25bdbd9466c516c8695d6495e5cf4fe8e")
-```
+**Status:** PASS. Deployed addresses and full evidence are in `DEPLOYMENTS.md`.
 
-**Result:**
+### 3.1 Configuration and wiring
 
-- Subscription tx `0xf16201c8…8cea07`, block `9941438`.
-- Subscriber `0x3ec7cdcbae8ea67e0224543ced65bdfcfcfb7c09`.
-- Criteria: chain `5318007`, contract `0x…fffFfF`, topic0 `0x04463f7c…b687`, topics 1–3 `REACTIVE_IGNORE`.
-- Reactive tx `0xf1c5a56e…4fe8e`, block `9941521`.
-- Status `0x1`; gas used `170,444`; effective gas price `100 gwei`.
-- `CallbackRequest` to chain `84532`, sender `0x3ec7…`, recipient `0x89D6…`, gas limit `400,000`.
-- Payload first arg `0x3ec7…` (injected).
-- Decoded tx input (`trigger(address,LogRecord)`): chain `5318007`, contract `0x…fffFfF`, topic0 `0x04463f7c…b687`, topic1/blockNumber `9941520`, `opCode = 2`, txHash `0x02ff…3ca7`, `logIndex = 1`.
+| Check | Result | Evidence |
+|---|---|---|
+| Emitter deployed | PASS | `0x359451AC3C73827A7653C0Ab7D30243844a55447` |
+| Reactive deployed | PASS | `0x2Fad953E1F524e6590EdF50BDA6FCB391Dd4Fd96` |
+| Destination deployed | PASS | `0x069F92465a8795a06A28B1e85f320D57CE29Bc8F` |
+| Callback recipient set | PASS | Lasna tx `0x727b189a884ce2094c4a7d746c5a6a006e8ae2b5eb299b918f7a97431225710f` |
+| Timeout set to `300` | PASS | Lasna tx `0x7eb4336c2cb700321ce4df33d222176d708ff698654fe17a959aadd11ecca78e` |
+| Reactive reserve funded | PASS | Lasna tx `0x0655a112248e1ba39bef73a72a943868d5a907df3efad67b41e9a92c5c51cb6e`; debt `0` before the cycle |
+| Destination funded | PASS | Base tx `0x5a6d8ad1e63d22f33b7f4115c5d0f11cef60fea54ef8522cc0cbc9e3afa00ea0` |
 
-**Conclusion:** the Reactive tx was triggered by the exact `Cron10` log at block `9941520`, and the third-party contract requested a Base Sepolia callback. Causation is proven by the decoded `LogRecord`, not inferred from timing.
+### 3.2 Pause path
 
----
+| Check | Result | Evidence |
+|---|---|---|
+| Timeout → `StaleDetected` | PASS | Lasna tx `0xf9d5b7e5e5d88017f865848945b3d7b77967a11bc8363a2b8e8f3a12459a3f6a` (first 60 s cycle) |
+| Pause callback delivered | PASS | Destination `paused = true`, sequence `1` (first cycle) |
+| `protectedAction()` reverts while paused | PASS | Read-only `eth_call`; revert data `0xd225998a` (`ServicePaused()`) |
+| Re-pause after a later timeout | PASS | Lasna tx `0x68ab943cfa262519b6cf84f0d3ed05bec54e32d04937769c90efa3b85e0367c7`; Base tx `0xff103889580af4404c5daa5b5793b6c8bf65d66a1aa7319a5e34ee4c7b348acb`; sequence `5` |
 
-### 1.8 Live Base Sepolia delivery
+### 3.3 Recovery and resume path (final controlled cycle)
 
-```bash
-eth_getTransactionReceipt("0x161ae81874a816906d7b14672fd77a74fff0c1ab532d4fa96f24ff91af2a34b6")
-```
+| Check | Result | Evidence |
+|---|---|---|
+| Recovery heartbeat 1 | PASS | Base tx `0xb49aad545c7c9fccdf3be8ed2024edf05ad10354897ef38f3dfa1ab0728ddecf`; Lasna tx `0x9c66deb8b153d2bcadc2503cc3092d72ba85d99946801642e8ad4ea9fa95086e`; `RecoveryHeartbeat(7, 1)` |
+| Intermediate pulse skipped | EXPECTED | Base tx `0xa35bd2978f9f1393ab16050b924ebcf88a2a616f8defde7292c30168d43eba4e`; nonce `8` not processed because the reserve was exhausted |
+| Reserve re-funded | PASS | Base faucet tx `0xdb5cf97acae417c044fec720aa4eb7869f88714a875557e27e3ba4c33dda145d`; Lasna deposit tx `0x0655a112248e1ba39bef73a72a943868d5a907df3efad67b41e9a92c5c51cb6e` |
+| Recovery heartbeat 2 and resume | PASS | Base tx `0xf8f4018810b43ec496c9afe56efc3470f4ab23520d47bbec05d130b0d6760095`; Lasna tx `0x0a712e680e6edd5cffab4e0d5c5930ad64b68f5221756aa612d925c73458c78b`; `RecoveryHeartbeat(9, 2)`, `Resumed`, `ResumeRequested(recipient, 400000, 6)` |
+| Resume delivered | PASS | Base tx `0x30322288730a56b74ce101b620c2f65c9a0212ecf12ce625dfa5f25352d2743e` at block `67807635`; `Resumed(reactive, 6, 1796483395)`; destination `paused = false`, `lastCallbackSequence = 6` |
+| `protectedAction()` succeeds after resume | PASS | Base tx `0x8a6b896761899dcd1f6c3bd538a63854652780d0a18ef1fd35142c5823c9a6c7` at block `67808622`; `ProtectedActionExecuted(owner, 1)`; `actionCount = 1` |
 
-**Result:**
+### 3.4 Final accounting snapshot
 
-- Block `67371885`
-- Status `0x1`
-- From `0xF9F61C1D3325e2d4aBb55dd9e0Db84F7A0D914B0`
-- To `0x476F44b11F5C942c58f4c8E3d0300E5710743585`
-- Gas used `111,203`
-- Effective gas price `6 gwei`
-- Actual fee `0.001297634346335 ETH`
-- Proxy internal call to `0x89D6…C862`: success
-- Destination callback event emitted
+| Item | Value |
+|---|---:|
+| Reactive direct lREACT | `0.001718` |
+| Reactive SYSTEM reserve | `0` |
+| Reactive SYSTEM debt | `0.0045509` |
+| Destination `paused` | `false` |
+| Destination `lastCallbackSequence` | `6` |
+| Destination `actionCount` | `1` |
+| Service direct ETH | `0.0049954395848` |
+| Proxy reserve | `0` |
+| Proxy debt | `0` |
 
-**Conclusion:** the callback proxy delivered a real callback to a Base Sepolia destination and injected the requesting Reactive address.
-
----
-
-### 1.9 CORS checks
-
-```bash
-curl -s -D - -o /dev/null -X POST https://lasna-rpc.rnk.dev/ \
-  -H 'Content-Type: application/json' \
-  -H 'Origin: http://localhost:5173' \
-  --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}'
-```
-
-**Result:** HTTP 200; `access-control-allow-origin: http://localhost:5173`.
-
-```bash
-curl -s -D - -o /dev/null -X POST https://sepolia.base.org \
-  -H 'Content-Type: application/json' \
-  -H 'Origin: http://localhost:5173' \
-  --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}'
-```
-
-**Result:** HTTP 200; `access-control-allow-origin: http://localhost:5173`.
-
-**Conclusion:** a static Vite app can read both chains from the browser during local development.
+The residual debt is recorded honestly. It does not invalidate the completed cycle; it only
+means another callback request needs funding first.
 
 ---
 
-### 1.10 CRON cost observation
+## 4. Frontend / dashboard tests
+
+**Status:** static dashboard present; no npm build required.
+
+`frontend/` contains `index.html`, `styles.css`, and `app.js`. It is served directly, for
+example:
 
 ```bash
-cast call 0x8888…8888 "reserves(address)(uint256)" 0x3ec7…7c09 --rpc-url https://lasna-rpc.rnk.dev/ --block <block>
+python3 -m http.server 8080 --directory frontend
 ```
 
-**Result:**
-
-| Blocks | Reserves before | Reserves after | Delta |
-|---|---:|---:|---:|
-| `9941540` → `9941550` | `1.5318629 lREACT` | `1.5189828 lREACT` | `0.0128801 lREACT` |
-| `9941550` → `9941560` | `1.5189828 lREACT` | `1.5061027 lREACT` | `0.0128801 lREACT` |
-| `9941520` → `9941521` (two callbacks) | `1.5969049 lREACT` | `1.5747829 lREACT` | `0.0221220 lREACT` |
-
-**Conclusion:** `Cron10` is billed per tick; a minimal tick costs about `0.0129 lREACT` at the observed base fee. Plan funding accordingly.
-
----
-
-## 2. NullSignal unit tests
-
-**Status:** Not written yet. Phase 1.
-
-Planned command:
-
-```bash
-cd contracts
-export PATH=/home/jumcee/.foundry/bin:$PATH
-forge test -vvv
-```
-
-**Result:** Not run. Do not record a pass until it is actually run.
-
----
-
-## 3. NullSignal deployment tests
-
-**Status:** Not deployed yet. Phase 2.
-
-Planned checks:
-
-- [ ] Emitter `pulse()` emits `Heartbeat`.
-- [ ] Reactive contract receives heartbeat and updates `lastNonce` / `lastHeartbeatAt`.
-- [ ] Timeout causes pause callback.
-- [ ] `protectedAction()` reverts while paused.
-- [ ] Two heartbeats cause resume callback.
-- [ ] `protectedAction()` succeeds after resume.
-- [ ] Duplicate/replayed nonce ignored.
-- [ ] Forged callers rejected.
-- [ ] Debt/reserves checked.
-
----
-
-## 4. Frontend build tests
-
-**Status:** Not started. Phase 3.
-
-Planned command:
-
-```bash
-cd frontend
-npm run build
-```
-
-**Result:** Not run. Linux Node is missing; resolve toolchain first.
+No `npm run build` step exists for the current static dashboard. The dashboard's browser
+rendering and screenshots were not independently verified in this session.
 
 ---
 
@@ -284,15 +221,17 @@ npm run build
 
 | Evidence | Status |
 |---|---|
-| `forge build` compile proof | PASS (exit 0) |
-| Lasna `Cron10` live event | PASS (verified) |
-| Third-party `Cron10` → Reactive tx | PASS (verified) |
-| Third-party `CallbackRequest` to Base Sepolia | PASS (verified) |
-| Base Sepolia callback delivery | PASS (verified) |
-| Callback sender injection | PASS (verified) |
-| Base Sepolia proxy auth/config | PASS (verified) |
-| RPC CORS | PASS (verified) |
-| NullSignal unit tests | NOT RUN |
-| NullSignal deployment | NOT DONE |
-| NullSignal live loop | NOT DONE |
-| Frontend build | NOT RUN |
+| Phase 0 compile proof | PASS (exit `0`) |
+| Phase 0 live `Cron10` → Reactive tx | PASS (verified) |
+| Phase 0 Base Sepolia callback delivery | PASS (verified) |
+| Phase 1 `forge build` | PASS (exit `0`) |
+| Phase 1 `forge test` | PASS (91/91, exit `0`) |
+| Phase 1 `forge fmt --check` | PASS |
+| NullSignal deployment | PASS (three contracts) |
+| Live pause path | PASS |
+| `protectedAction()` reverts while paused | PASS (`ServicePaused`, `0xd225998a`) |
+| Live two-heartbeat recovery | PASS |
+| Live resume callback | PASS |
+| `protectedAction()` succeeds after resume | PASS (`actionCount = 1`) |
+| Frontend static dashboard | PRESENT (browser check optional) |
+| Independent audit | NOT PERFORMED |

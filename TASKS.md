@@ -1,7 +1,7 @@
 # NullSignal — Tasks
 
-**Last updated:** 2026-12-04
-**Current phase:** Phase 0 complete — awaiting owner approval
+**Last updated:** 2026-12-05 (final controlled live cycle completed)
+**Current phase:** deployment and live-loop verification complete; submission preparation
 **Track:** Set It and Forget It
 
 ---
@@ -38,165 +38,136 @@
 - [x] Add `.gitignore` for secrets and build outputs.
 - [x] Commit Phase 0 docs (`61c04d5`).
 - [x] Verify `git status` is clean after the final Phase 0 docs commit.
-- [ ] Owner reviews and approves Phase 0.
+- [x] Owner reviews and approves Phase 0.
 
 ---
 
-## P1 — Contracts and unit tests (BLOCKED until owner approval)
+## P1 — Contracts and unit tests (DONE)
 
 ### Scaffold
 
-- [ ] Create `contracts/` Foundry project.
-- [ ] Pin `reactive-lib-omni` v0.1.0 (commit `3ade0dc…`).
-- [ ] Pin `forge-std` v1.16.1 (commit `620536f…`).
-- [ ] Add `foundry.toml` with `solc = "0.8.38"` or compatible `^0.8.29`.
-- [ ] Add `remappings.txt` if needed.
+- [x] Create `contracts/` Foundry project.
+- [x] Pin `reactive-lib-omni` v0.1.0 (commit `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8`).
+- [x] Pin nested `forge-std`.
+- [x] Add `foundry.toml` with `solc = "0.8.38"`, `evm_version = "cancun"`.
+- [x] Add `remappings.txt`.
+- [x] Remove the generated `Counter` scaffold.
 
 ### Contracts
 
-- [ ] `HeartbeatEmitter.sol`:
-  - [ ] owner-only `pulse()`
-  - [ ] monotonic `uint64 nonce`
-  - [ ] `event Heartbeat(uint64 nonce)` (non-indexed)
-  - [ ] zero-address / ownership checks as appropriate
-- [ ] `NullSignalReactive.sol`:
-  - [ ] inherit `AbstractReactive`
-  - [ ] `react(LogRecord memory) external onlySystem`
-  - [ ] subscribe to Base Sepolia `Heartbeat(uint64)` from exact emitter
-  - [ ] subscribe to Lasna `Cron10` from `0x…fffFfF`
-  - [ ] validate chain ID, emitter, topic0, `opCode` for heartbeat
-  - [ ] ignore unrelated logs without reverting
-  - [ ] record `lastHeartbeatAt = block.timestamp`
-  - [ ] monotonic nonce check
-  - [ ] stale timeout via `block.timestamp`
-  - [ ] one pause callback per stale episode
-  - [ ] two-heartbeat recovery
-  - [ ] one resume callback per recovery
-  - [ ] `requestCallbackV_1_0` with `address(0)` first arg
-  - [ ] owner-only `setCallbackRecipient` (zero-check)
-  - [ ] owner-only `setHeartbeatTimeout` (bounded)
-  - [ ] informative events
-  - [ ] no owner controls on `react`
-- [ ] `ProtectedService.sol`:
-  - [ ] inherit `AbstractCallback`
-  - [ ] constructor `(IPayable callbackProxy_, address callbackSender_) payable`
-  - [ ] `pause(address) external onlyServiceProvider onlyCallbackSender(reactive_)`
-  - [ ] `resume(address) external onlyServiceProvider onlyCallbackSender(reactive_)`
-  - [ ] idempotent transitions, no duplicate events
-  - [ ] `protectedAction()` reverts while paused, succeeds while healthy
-  - [ ] no public unauthenticated pause/unpause
-  - [ ] payable for funding
+- [x] `HeartbeatEmitter.sol`: owner-only `pulse()`, monotonic `uint64 nonce`, non-indexed
+      `Heartbeat(uint64)`, checked increment.
+- [x] `NullSignalReactive.sol`: `onlySystem` react, both subscriptions, strict heartbeat
+      validation, verified Cron10 validation, Reactive-side timestamp staleness, one pause per
+      stale episode, two-heartbeat recovery, one resume per episode, owner-only configuration,
+      fixed callback payloads, `400,000` gas, callback sequence, and `reassertState()`.
+- [x] `ProtectedService.sol`: `AbstractCallback`, both `onlyServiceProvider` and
+      `onlyCallbackSender(reactive_)`, sequence ordering (`StaleCallbackSequence`), idempotent
+      transitions, and `protectedAction()` reverting while paused.
+- [x] Local mocks record subscriptions and callback requests at the fixed system address and
+      reproduce the bridge/proxy sender-injection boundary.
+- [x] Add full local loop tests (`NullSignalLoop.t.sol`).
 
 ### Tests
 
-- [ ] `HeartbeatEmitter.t.sol`: owner-only pulse, nonce increments, event.
-- [ ] `NullSignalReactive.t.sol`:
-  - [ ] timeout → pause request once
-  - [ ] repeated Cron10 while stale → no duplicate pause
-  - [ ] two fresh heartbeats → resume request once
-  - [ ] duplicate/older nonce ignored
-  - [ ] wrong chain ignored
-  - [ ] wrong emitter ignored
-  - [ ] wrong topic ignored
-  - [ ] forged `react` caller reverts
-  - [ ] non-owner setter reverts
-  - [ ] zero-address recipient reverts
-  - [ ] timeout bounds revert
-  - [ ] callback payload first arg is `address(0)`
-  - [ ] CRON log shape (`data = 0x`, `opCode = 2`) handled
-- [ ] `ProtectedService.t.sol`:
-  - [ ] pause through proxy succeeds
-  - [ ] pause direct caller reverts
-  - [ ] pause with wrong injected sender reverts
-  - [ ] resume through proxy succeeds
-  - [ ] repeated pause/resume idempotent
-  - [ ] `protectedAction()` reverts while paused
-  - [ ] `protectedAction()` succeeds while healthy
-- [ ] `forge build` passes.
-- [ ] `forge test -vvv` passes.
-- [ ] `forge fmt --check` passes (or `forge fmt` applied).
-- [ ] Record exact commands/exit codes in `TEST_RESULTS.md`.
+- [x] `forge build` passes (exit `0`).
+- [x] `forge test` passes: **91 passed / 0 failed / 0 skipped** across 4 suites.
+- [x] `forge fmt --check` passes.
+- [x] Record exact commands/exit codes in `TEST_RESULTS.md`.
+- [x] Write `PHASE1_IMPLEMENTATION_REPORT.md`.
+- [x] Independent Phase 1 review completed; findings recorded in `PHASE1_INDEPENDENT_REVIEW.md`.
+- [x] Remediate confirmed review findings: callback sequence ordering, reassert recovery,
+      mock fidelity, and additional failure/rollback tests.
+- [x] Owner reviews and approves the deployed design.
 
 ---
 
-## P2 — Deployment and live loop (BLOCKED until P1 green + funding)
+## P2 — Deployment and live loop (DONE)
 
 ### Pre-deployment
 
-- [ ] Owner confirms deployer address and networks.
-- [ ] Owner funds Base Sepolia ETH.
-- [ ] Owner obtains Lasna lREACT via faucet.
-- [ ] Re-query system/proxy config (`_extraGas`, `_maxChargeGas`, `_gasPriceCoeffPer1000`).
-- [ ] Final source review; owner approves constructor args.
-- [ ] Confirm no secrets in repo.
+- [x] Owner confirms deployer address and networks.
+- [x] Owner funds Base Sepolia ETH.
+- [x] Owner obtains Lasna lREACT via faucet.
+- [x] Re-query system/proxy config (`_extraGas`, `_maxChargeGas`, `_gasPriceCoeffPer1000`).
+- [x] Final source review; owner approves constructor args.
+- [x] Confirm no secrets in repo.
 
 ### Deploy
 
-- [ ] Deploy `HeartbeatEmitter` on Base Sepolia.
-- [ ] Deploy `NullSignalReactive` on Lasna with emitter address + timeout.
-- [ ] Deploy `ProtectedService` on Base Sepolia with proxy + reactive address.
-- [ ] Call `setCallbackRecipient` on reactive.
-- [ ] Fund reactive with lREACT via `SYSTEM.depositTo(address)`.
-- [ ] Fund destination with ETH via proxy `depositTo(address)`.
-- [ ] Verify source on Sourcify/Basescan.
-- [ ] Record addresses, constructor args, deployment txs in `DEPLOYMENTS.md`.
+- [x] Deploy `HeartbeatEmitter` on Base Sepolia.
+- [x] Deploy `NullSignalReactive` on Lasna with emitter address + timeout.
+- [x] Deploy `ProtectedService` on Base Sepolia with proxy + reactive address.
+- [x] Call `setCallbackRecipient` on reactive.
+- [x] Fund reactive with lREACT via `SYSTEM.depositTo(address)`.
+- [x] Fund destination with ETH via proxy `depositTo(address)`.
+- [x] Record addresses, constructor args, deployment txs in `DEPLOYMENTS.md`.
+- [~] Verify source on Sourcify/Basescan. Addresses and bytecode were read; explorer source
+      verification was not separately recorded.
 
 ### Live loop
 
-- [ ] Send heartbeat → verify heartbeat-caused Reactive tx on Lasna; record hash.
-- [ ] Wait timeout → verify CRON-caused Reactive tx on Lasna; record hash.
-- [ ] Verify pause callback on Base Sepolia; record hash.
-- [ ] Verify `protectedAction()` reverts while paused.
-- [ ] Send two heartbeats → verify recovery Reactive tx; record hash.
-- [ ] Verify resume callback on Base Sepolia; record hash.
-- [ ] Verify `protectedAction()` succeeds after resume.
-- [ ] Verify idempotency (extra Cron10 ticks / repeated heartbeats).
-- [ ] Record exact tx hashes and timestamps in `DEPLOYMENTS.md` and `TEST_RESULTS.md`.
-- [ ] Verify addresses/tx hashes independently on explorers.
+- [x] Send heartbeat → verify heartbeat-caused Reactive tx on Lasna; record hash.
+- [x] Wait timeout → verify CRON-caused Reactive tx on Lasna; record hash.
+- [x] Verify pause callback on Base Sepolia; record hash.
+- [x] Verify `protectedAction()` reverts while paused (read-only `eth_call`, revert
+      `0xd225998a`).
+- [x] Send two heartbeats → verify recovery Reactive tx; record hash.
+- [x] Verify resume callback on Base Sepolia; record hash.
+- [x] Verify `protectedAction()` succeeds after resume; `actionCount = 1`.
+- [x] Verify idempotency (extra Cron10 ticks / repeated heartbeats) in local tests and in the
+      observed live sequence.
+- [x] Record exact tx hashes and timestamps in `DEPLOYMENTS.md` and `TEST_RESULTS.md`.
+- [x] Verify addresses/tx hashes independently on explorers (read via public RPCs and recorded).
 
 ---
 
-## P3 — Frontend (can start after P1 interfaces are stable)
+## P3 — Frontend / dashboard (DONE, browser check optional)
 
-- [ ] Scaffold `frontend/` with Vite + React + TypeScript.
-- [ ] Resolve Node toolchain (Linux Node 20 LTS or Windows Node).
-- [ ] Wallet connect (injected provider), show address and Base Sepolia network state.
-- [ ] Read Base Sepolia emitter nonce.
-- [ ] Read Lasna reactive state: `lastHeartbeatAt`, `lastNonce`, `heartbeatTimeout`, `stale`, `recoveryCount`, `callbackRecipient`.
-- [ ] Read Base Sepolia destination state: `paused`, `lastTransitionAt`, `lastReason`.
-- [ ] Show state: HEALTHY / STALE / PROTECTED / RECOVERING.
-- [ ] Show countdown to stale threshold.
-- [ ] “Send test heartbeat” button (owner wallet only; handle revert).
-- [ ] Explorer links for all contracts and txs.
-- [ ] Demo-mode banner: simulated heartbeat source, not a production oracle.
-- [ ] Responsive, professional visual identity (“silence is a security signal”).
-- [ ] No backend; no client-side automation of pause/resume.
-- [ ] `npm run build` passes.
-- [ ] Record build command/exit code in `TEST_RESULTS.md`.
-
----
-
-## P4 — Security review
-
-- [ ] Independent read-only review against source, tests, docs, and invariants.
-- [ ] Check `onlySystem` on `react`.
-- [ ] Check origin chain/emitter/topic/opCode validation.
-- [ ] Check nonce replay protection.
-- [ ] Check timestamp staleness.
-- [ ] Check pause/resume callback auth (both modifiers).
-- [ ] Check idempotency and duplicate events.
-- [ ] Check no public pause/unpause.
-- [ ] Check no arbitrary targets/payloads/unbounded loops.
-- [ ] Check funding/debt failure modes.
-- [ ] Check CRON log shape handling.
-- [ ] Fix confirmed issues; rerun tests and live loop.
-- [ ] Record findings/fixes in `SECURITY_REVIEW.md`.
+- [x] Static, dependency-free dashboard in `frontend/` (`index.html`, `styles.css`, `app.js`).
+- [x] Wallet connect (injected provider), show address and Base Sepolia network state.
+- [x] Read Base Sepolia emitter nonce.
+- [x] Read Lasna reactive state: `lastHeartbeatAt`, `lastNonce`, `heartbeatTimeout`, `stale`,
+      `recoveryCount`, `callbackRecipient`, `callbackSequence`.
+- [x] Read Base Sepolia destination state: `paused`, `lastCallbackSequence`,
+      `actionCount`.
+- [x] Show state: HEALTHY / STALE / PROTECTED / RECOVERING.
+- [x] Show countdown to stale threshold.
+- [x] "Send test heartbeat" / owner reassert handling (owner wallet only).
+- [x] Explorer links for all contracts and txs.
+- [x] Demo-mode banner: simulated heartbeat source, not a production oracle.
+- [x] Responsive, professional visual identity ("silence is a security signal").
+- [x] No backend; no client-side automation of pause/resume.
+- [x] No npm build required (static files).
+- [ ] Record a browser screenshot/video of the live dashboard for the submission.
 
 ---
 
-## P5 — Submission
+## P4 — Security review (DONE; no independent audit)
 
-- [ ] Public GitHub repository with source, tests, setup, architecture, deployment evidence, security notes.
+- [x] Local read-only review against source, tests, docs, and invariants (Phase 1).
+- [x] Check `onlySystem` on `react`.
+- [x] Check origin chain/emitter/topic/opCode validation.
+- [x] Check nonce replay protection.
+- [x] Check timestamp staleness.
+- [x] Check pause/resume callback auth (both modifiers).
+- [x] Check idempotency and duplicate events.
+- [x] Check no public pause/unpause.
+- [x] Check no arbitrary targets/payloads/unbounded loops.
+- [x] Check CRON log shape handling.
+- [x] Fix confirmed local issues; rerun tests.
+- [x] Independent Phase 1 review completed; confirmed findings remediated and re-tested.
+- [x] Live loop re-verified after remediation.
+- [x] Record findings/fixes in `SECURITY_REVIEW.md`.
+- [ ] Independent audit / second review after deployment (not required for the hackathon, but
+      do not claim one was performed).
+
+---
+
+## P5 — Submission (IN PROGRESS)
+
+- [ ] Public GitHub repository with source, tests, setup, architecture, deployment evidence,
+      security notes.
 - [ ] README with architecture diagram, addresses, tx hashes, setup, demo instructions.
 - [ ] `DEMO_SCRIPT.md` finalized.
 - [ ] Demo video under 3 minutes.
@@ -207,29 +178,29 @@
 
 ## Owner verification items
 
-- [ ] Confirm wallet account and networks before signing.
-- [ ] Obtain Base Sepolia ETH and Lasna lREACT.
-- [ ] Review deployment scripts and constructor arguments.
-- [ ] Personally verify deployed addresses and tx hashes on explorers.
-- [ ] Verify heartbeat → Reactive tx → callback → destination state change.
-- [ ] Verify timeout pause and two-heartbeat recovery.
+- [x] Confirm wallet account and networks before signing.
+- [x] Obtain Base Sepolia ETH and Lasna lREACT.
+- [x] Review deployment scripts and constructor arguments.
+- [x] Personally verify deployed addresses and tx hashes on explorers.
+- [x] Verify heartbeat → Reactive tx → callback → destination state change.
+- [x] Verify timeout pause and two-heartbeat recovery.
+- [x] Verify `protectedAction()` reverts while paused and succeeds after resume.
 - [ ] Create/publish public repository; ensure no secrets.
-- [ ] Record and submit demo before deadline.
+- [ ] Record and submit demo before the deadline.
 
 ---
 
 ## Current blockers
 
-1. **Owner approval** of `PHASE0_FEASIBILITY_REPORT.md`.
-2. **Owner funding**: Base Sepolia ETH + Lasna lREACT.
-3. **Phase 1 implementation** not started.
-4. **Frontend Node toolchain** not resolved.
-5. **Time**: deadline 2026-12-05 20:00 UTC.
+1. **Submission packaging** — README, demo video, and DoraHacks entry are still pending.
+2. **Time** — deadline 2026-12-05 20:00 UTC.
+3. **Residual Reactive debt** — `0.0045509 lREACT`; only matters if another live cycle is
+   requested.
 
 ---
 
 ## Next 3 actions
 
-1. Commit Phase 0 docs; run `git status` and ensure no secrets.
-2. Owner reviews report and confirms deployer/funding.
-3. Start Phase 1 scaffold and contracts; do not deploy until tests pass.
+1. Stop live transactions; the requested cycle is complete.
+2. Finalize the submission README and demo script using the recorded evidence.
+3. Record the short demo video and submit before the deadline.

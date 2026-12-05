@@ -1,8 +1,8 @@
 # NullSignal — Submission Checklist
 
-**Status:** local implementation, local tests, and static dashboard complete. Nothing has been
-deployed, broadcast, signed, or funded. Deployment evidence stays unchecked until real
-transactions exist.
+**Status:** contracts deployed and live-verified on Base Sepolia + Lasna; local tests and static
+dashboard complete. A controlled timeout → pause → recovery → resume → `protectedAction()` cycle
+passed. Submission packaging (README, video, DoraHacks) is still in progress.
 
 ## Technical gates
 
@@ -27,45 +27,50 @@ transactions exist.
 ## Local verification (2026-12-05)
 
 - [x] `cd contracts && forge build` — exit `0`.
-- [x] `cd contracts && forge test -vvv` — exit `0`, **91 passed / 0 failed / 0 skipped**.
+- [x] `cd contracts && forge test` — exit `0`, **91 passed / 0 failed / 0 skipped**.
 - [x] `cd contracts && forge fmt --check` — exit `0`.
 - [x] `frontend/app.js` syntax check with Node — exit `0`.
 - [x] Frontend DOM/RPC smoke harness (temporary, not committed) rendered live and preview states.
 - [ ] Manual browser QA on a clean machine with a real injected wallet.
 - [ ] `git diff --check` clean after the final diff review.
 
-## Before deployment
+## Deployment preconditions (completed)
 
-- [ ] Confirm the correct owner/deployer account; never paste a private key or seed phrase.
-- [ ] Confirm Base Sepolia (`84532`) for the emitter and destination deployments.
-- [ ] Confirm Lasna (`5318007`) for the Reactive deployment.
-- [ ] Obtain Base Sepolia ETH for deployment, destination funding, and callback fees.
-- [ ] Obtain Lasna lREACT for Reactive funding.
-- [ ] Re-query the live system/proxy gas and debt configuration.
-- [ ] Re-verify the Base Sepolia callback proxy address in `DEPLOYMENTS.md`.
-- [ ] Review all constructor arguments before signing.
-- [ ] Confirm `.env`, keystores, seed phrases, and wallet files are gitignored.
+- [x] Confirm the correct owner/deployer account; never paste a private key or seed phrase.
+- [x] Confirm Base Sepolia (`84532`) for the emitter and destination deployments.
+- [x] Confirm Lasna (`5318007`) for the Reactive deployment.
+- [x] Obtain Base Sepolia ETH for deployment, destination funding, and callback fees.
+- [x] Obtain Lasna lREACT for Reactive funding.
+- [x] Re-query the live system/proxy gas and debt configuration.
+- [x] Re-verify the Base Sepolia callback proxy address in `DEPLOYMENTS.md`.
+- [x] Review all constructor arguments before signing.
+- [x] Confirm `.env`, keystores, seed phrases, and wallet files are gitignored.
 
-## Deployment evidence (pending until real transactions exist)
+## Deployment evidence (verified)
 
-- [ ] `HeartbeatEmitter` deployed on Base Sepolia; address and deployment tx recorded.
-- [ ] `NullSignalReactive` deployed on Lasna; address and deployment tx recorded.
-- [ ] `ProtectedService` deployed on Base Sepolia; address and deployment tx recorded.
-- [ ] `setCallbackRecipient(destination)` transaction recorded.
-- [ ] Reactive funding transaction recorded; reserve > 0 and debt = 0.
-- [ ] Destination/proxy funding transaction recorded; reserve > 0 and debt = 0.
-- [ ] Source verification completed.
-- [ ] Heartbeat transaction hash recorded.
-- [ ] Reactive transaction caused by the heartbeat recorded.
-- [ ] CRON-triggered stale-detection transaction recorded.
-- [ ] Pause request and destination pause callback transactions recorded.
-- [ ] `isPaused() = true` and `protectedAction()` revert verified.
-- [ ] Two fresh heartbeat transactions recorded.
-- [ ] Resume request and destination resume callback transactions recorded.
-- [ ] `isPaused() = false` and `protectedAction()` success verified.
-- [ ] Old-pause-after-newer-resume rejection observed on the live path.
-- [ ] `reassertState()` recovery observed after a missed/failed callback.
-- [ ] Dashboard populated with the real addresses, chain reads, and transaction links.
+- [x] `HeartbeatEmitter` deployed on Base Sepolia; address and deployment tx recorded.
+- [x] `NullSignalReactive` deployed on Lasna; address and deployment tx recorded.
+- [x] `ProtectedService` deployed on Base Sepolia; address and deployment tx recorded.
+- [x] `setCallbackRecipient(destination)` transaction recorded.
+- [x] Reactive funding transactions recorded. **Final reserve is `0` with `0.0045509 lREACT`
+      debt**; another cycle needs funding.
+- [x] Destination/proxy funding transaction recorded. Destination holds `0.0049954395848 ETH`;
+      proxy reserve is `0`, proxy debt is `0`.
+- [ ] Source verification completed. Addresses and bytecode were read; explorer source
+      verification was not separately recorded.
+- [x] Heartbeat transaction hash recorded.
+- [x] Reactive transaction caused by the heartbeat recorded.
+- [x] CRON-triggered stale-detection transaction recorded.
+- [x] Pause request and destination pause callback transactions recorded.
+- [x] `paused = true` and `protectedAction()` revert verified (`ServicePaused`, `0xd225998a`).
+- [x] Two fresh heartbeat transactions recorded.
+- [x] Resume request and destination resume callback transactions recorded.
+- [x] `paused = false` and `protectedAction()` success verified (`actionCount = 1`).
+- [x] Old-pause-after-newer-resume rejection verified in local tests.
+- [x] `reassertState()` recovery verified in local tests.
+- [ ] `reassertState()` observed on the live path (not exercised live; local tests only).
+- [ ] Dashboard populated with the real addresses, chain reads, and transaction links in a
+      browser session (static dashboard is present; browser QA pending).
 
 ## Repository and demo
 
@@ -73,17 +78,17 @@ transactions exist.
 - [ ] No `.env`, private keys, seed phrases, wallet files, or API keys are committed.
 - [ ] README covers problem, architecture, state machine, demo source, request-vs-observed
       distinction, tests, frontend, deployment, and operational notes.
-- [ ] README deployment section links to real evidence only after it exists.
-- [ ] Demo script has exact steps and explorer links.
+- [x] README deployment section links to real evidence.
+- [x] Demo script has exact steps and explorer links.
 - [ ] Demo video is under 3 minutes.
-- [ ] HeartbeatEmitter is clearly labelled as a simulated source in the README and demo.
-- [ ] Dashboard shows divergence honestly and never marks a request as a confirmed callback.
+- [x] HeartbeatEmitter is clearly labelled as a simulated source in the README and demo.
+- [x] Dashboard shows divergence honestly and never marks a request as a confirmed callback.
 
 ## DoraHacks submission
 
 - [ ] Registered and selected **Set It and Forget It**.
 - [ ] Public repository URL included.
-- [ ] Deployed addresses included (only after deployment).
-- [ ] Full-loop transaction hashes included (only after the loop runs).
+- [ ] Deployed addresses included.
+- [ ] Full-loop transaction hashes included.
 - [ ] Demo video link included.
 - [ ] Submission saved and visible before **5 Dec 2026, 20:00 UTC (21:00 Nigeria time)**.

@@ -4,10 +4,10 @@ NullSignal is a cross-chain liveness watchdog. It detects heartbeat silence on B
 asks a Reactive Network contract on Lasna to pause a protected service, and then **reads the
 destination back** to check whether the pause actually happened.
 
-> **Status:** local implementation and local tests only. No NullSignal contract has been
-> deployed, no wallet has been connected, no transaction has been broadcast, and no testnet
-> funds have been spent. This is a testnet MVP and has not been independently audited or
-> production-hardened.
+> **Status:** deployed and live-verified on Base Sepolia and Reactive Lasna. A controlled
+> timeout → pause → two-heartbeat recovery → resume → `protectedAction()` cycle completed.
+> This is a testnet MVP; it has not been independently audited or production-hardened. See
+> [`../DEPLOYMENTS.md`](../DEPLOYMENTS.md) for addresses and transaction evidence.
 
 ## Why silence matters
 
@@ -123,10 +123,11 @@ frontend/
 - `solc 0.8.38`
 - EVM target: `cancun`
 - `reactive-lib-omni` `v0.1.0`, commit `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8`
-- `forge-std` `1.17.0`
+- `forge-std` `v1.16.1` (pinned nested submodule)
 
-The `lib/` directories are vendored in this working tree, so the contracts build without
-network access. They are not git submodules.
+The Reactive Omni library is pinned as a Git submodule, and its nested `forge-std`
+dependency is also pinned as a submodule. Fresh clones must initialize both using
+`git submodule update --init --recursive` before building.
 
 ## Build and test
 
@@ -199,31 +200,35 @@ confirmed, and refreshes reads afterward. Check the destination state before and
 
 ## Deployment
 
-Deployment is deliberately manual and owner-controlled. No deployment evidence is recorded in
-this README until real transactions exist. See [`../DEPLOYMENTS.md`](../DEPLOYMENTS.md) for the
-canonical address, funding, and evidence log.
+The contracts are deployed on the public testnets. The canonical address, funding, and
+transaction log is [`../DEPLOYMENTS.md`](../DEPLOYMENTS.md); do not rely on this README for
+addresses.
 
-Suggested order (review every constructor argument before signing):
+| Contract | Chain | Address |
+|---|---|---|
+| `HeartbeatEmitter` | Base Sepolia (84532) | `0x359451AC3C73827A7653C0Ab7D30243844a55447` |
+| `NullSignalReactive` | Lasna (5318007) | `0x2Fad953E1F524e6590EdF50BDA6FCB391Dd4Fd96` |
+| `ProtectedService` | Base Sepolia (84532) | `0x069F92465a8795a06A28B1e85f320D57CE29Bc8F` |
+
+Deployment order used (review every constructor argument before signing):
 
 1. Deploy `HeartbeatEmitter()` on Base Sepolia. The deployer becomes the immutable owner.
 2. Deploy `NullSignalReactive(heartbeatEmitter, heartbeatTimeout)` on Lasna.
    Timeout bounds are `10` seconds to `30 days`.
 3. Deploy `ProtectedService(callbackProxy, nullSignalReactive)` on Base Sepolia.
-   Use the verified Base Sepolia callback proxy recorded in `DEPLOYMENTS.md`; re-verify it
-   before use.
 4. Call `setCallbackRecipient(destination)` on the Reactive contract. This starts the liveness
    clock, so the deployment gap does not immediately trigger a false pause.
 5. Fund the Reactive contract for callback requests and fund the destination/proxy for
    callback delivery. Re-query the live system/proxy configuration before funding.
-6. Verify the source and record addresses, deployment transactions, and funding in
-   `DEPLOYMENTS.md`.
-7. Record the actual heartbeat, stale detection, pause callback, two recovery heartbeats, and
-   resume callback transactions. Leave them marked pending until they exist.
+6. Record addresses, deployment transactions, and funding in `DEPLOYMENTS.md`.
+7. Exercise and record the heartbeat, stale detection, pause callback, two recovery heartbeats,
+   resume callback, and `protectedAction()` calls.
 
-**Deployment blockers until the owner acts:** the three contract addresses, a funded Base
-Sepolia deployer, Lasna lREACT for the Reactive contract, Base Sepolia ETH for the destination
-and callback fees, and the verified callback proxy address. No keys or seed phrases should be
-pasted into commands, chat, or the repository.
+**Operational note:** the Reactive system reserve is consumed by Cron10 ticks and callback
+reactions. Verify `debt = 0` before starting a cycle, and keep enough reserve for the ticks that
+occur while waiting. An unfunded reserve causes later heartbeat reactions to be skipped even
+though the emitter nonce advanced. No keys or seed phrases should be pasted into commands, chat,
+or the repository.
 
 ## Demo flow
 
@@ -284,8 +289,12 @@ entire live system:
 
 ## Limitations
 
-- No live deployment or live end-to-end proof exists yet.
+- The contracts are deployed on public testnets only; there is no mainnet deployment.
+- The live pause/recovery/resume/`protectedAction()` cycle is recorded in `DEPLOYMENTS.md`.
+  This is not an independent audit and does not prove the absence of other failures.
 - The project has not been independently audited and is not production-ready.
 - The testnet heartbeat source is simulated and owner-triggered.
 - Reactive-side liveness uses Reactive `block.timestamp`; validators can move it within bounds.
 - The dashboard depends on the configured public RPCs and their CORS/log-range behavior.
+- The Reactive system reserve can be exhausted by Cron10 ticks and callback reactions; another
+  cycle requires funding and a `debt = 0` check first.

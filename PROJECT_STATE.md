@@ -1,7 +1,9 @@
 # NullSignal — Project State
 
-**Last updated:** 2026-12-04 (Phase 0 completion)
-**Authoritative state:** Phase 0 complete; **awaiting owner approval before Phase 1**
+**Last updated:** 2026-12-05 (final controlled live cycle completed)
+**Authoritative state:** deployed and live-verified on Base Sepolia + Lasna; the controlled
+timeout → pause → two-heartbeat recovery → resume → `protectedAction()` cycle passed. The
+project is in submission preparation, not development.
 **Track:** Set It and Forget It
 **Deadline:** 2026-12-05 20:00 UTC
 
@@ -9,15 +11,27 @@
 
 ## 1. Current phase and verdict
 
-- **Phase:** 0 — feasibility only.
-- **Verdict:** **FEASIBLE WITH CONDITIONS**.
-- **Full report:** `PHASE0_FEASIBILITY_REPORT.md`.
-- **No NullSignal contract has been deployed.**
-- **No wallet has been connected or used.**
-- **No transaction has been signed or broadcast.**
-- **No testnet funds have been spent.**
+- **Phase:** deployment and live-loop verification complete; frontend/dashboard present;
+  submission packaging in progress.
+- **Verdict:** **LIVE TESTNET PASS** for the controlled cycle.
+- **No further deployment is needed.** Do not redeploy or rewrite the working contracts.
+- The destination is healthy (`paused = false`, `actionCount = 1`).
+- The Reactive system reserve is `0` with a residual debt of `0.0045509 lREACT`; another cycle
+  requires funding first.
+- **No wallet key, seed phrase, or private key was requested, inspected, or used.** All
+  transactions were signed by the owner in MetaMask.
 
-Phase 1 must not start until the owner approves the report and confirms funding.
+### 1.1 Evidence highlights
+
+| Claim | Evidence |
+|---|---|
+| Contracts deployed | Addresses and deployment txs in `DEPLOYMENTS.md` section 1 |
+| Timeout raised to `300` | Lasna tx `0x7eb4336c2cb700321ce4df33d222176d708ff698654fe17a959aadd11ecca78e` |
+| Heartbeat → Reactive | Base tx `0xb49aad545c7c9fccdf3be8ed2024edf05ad10354897ef38f3dfa1ab0728ddecf`; Lasna tx `0x9c66deb8b153d2bcadc2503cc3092d72ba85d99946801642e8ad4ea9fa95086e` |
+| Two-heartbeat recovery → resume | Base tx `0xf8f4018810b43ec496c9afe56efc3470f4ab23520d47bbec05d130b0d6760095`; Lasna tx `0x0a712e680e6edd5cffab4e0d5c5930ad64b68f5221756aa612d925c73458c78b` |
+| Resume delivered | Base tx `0x30322288730a56b74ce101b620c2f65c9a0212ecf12ce625dfa5f25352d2743e` |
+| `protectedAction()` succeeds after resume | Base tx `0x8a6b896761899dcd1f6c3bd538a63854652780d0a18ef1fd35142c5823c9a6c7`; `actionCount = 1` |
+| `protectedAction()` reverts while paused | Read-only `eth_call`; revert data `0xd225998a` (`ServicePaused()`) |
 
 ---
 
@@ -27,153 +41,154 @@ Phase 1 must not start until the owner approves the report and confirms funding.
 |---|---|
 | Working directory | `/mnt/d/Jumcee/Hackathons/nullsignal` |
 | Branch | `main` |
-| Latest commit at Phase 0 start | `10c057f chore: add NullSignal buildathon instructions` |
+| Latest commits | `1611dbc fix: make NullSignal repository reproducible`; `ed1f6db feat: complete NullSignal remediation and dashboard` |
 | Remote | `https://github.com/Jumcee/nullsignal.git` |
-| Existing app code | None yet |
-| Phase 0 files added | `PHASE0_FEASIBILITY_REPORT.md`, `PROJECT_STATE.md`, `TASKS.md`, `DEPLOYMENTS.md`, `TEST_RESULTS.md`, `SECURITY_REVIEW.md`, `DEMO_SCRIPT.md`, `.gitignore` |
-| Secrets in repo | None observed; `.gitignore` added for `.env`, keystores, build outputs, `node_modules` |
+| Uncommitted changes | Documentation updates, `frontend/app.js`, `deployment-helper.html` (untracked), Phase 1 reports (untracked) |
+| Contracts | `contracts/` Foundry project, committed |
+| Dependencies | `reactive-lib-omni` v0.1.0 (`3ade0dc…`), pinned nested `forge-std` |
+| Secrets in repo | None observed; `.gitignore` covers `.env`, keystores, build outputs, `node_modules` |
 
-> Phase 0 docs commit: `61c04d5 docs: add Phase 0 feasibility report and tracking files`; metadata follow-up: `c0251e7 docs: record Phase 0 commit hash`. Use `git log -1 --oneline` for the latest.
-
----
-
-## 3. What is verified
-
-### 3.1 Critical CRON path — PASS
-
-- Lasna `Cron10` is live at `0x0000000000000000000000000000000000fffFfF`.
-- `Cron10` topic0: `0x04463f7c1651e6b9774d7f85c85bb94654e3c46ca79b0c16fb16d4183307b687`.
-- Live event at Lasna block `9941520`, tx `0x02ff23b24f5afc26072b78d28d9f9b47a8aab6d32bbbe05728239119f9bd3ca7`.
-- Live third-party subscription at block `9941438`, tx `0xf16201c8ababeb135a338cc2924a831014d565cad341dcdf5b988115fc8cea07`.
-- Live third-party Reactive tx at block `9941521`, tx `0xf1c5a56e31afdedc1b1b37272a9144e25bdbd9466c516c8695d6495e5cf4fe8e`, gas used `170,444`.
-- Live `CallbackRequest` to Base Sepolia chain `84532`, recipient `0x89D6…C862`, gas limit `400,000`.
-- Live Base Sepolia delivery tx `0x161ae81874a816906d7b14672fd77a74fff0c1ab532d4fa96f24ff91af2a34b6`, status `0x1`, gas used `111,203`.
-- End-to-end latency: about 2 seconds (`14:57:23` → `14:57:24` → `14:57:25`).
-
-### 3.2 Current Omni API and compile proof — PASS
-
-- `reactive-lib-omni` tag `v0.1.0`, commit `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8`.
-- `AbstractReactive`, `onlySystem`, `SYSTEM`, `subscribe`, `requestCallbackV_1_0`, `CallbackConfiguration_V_1_0`, `AbstractCallback`, `onlyServiceProvider`, `onlyCallbackSender` all compile.
-- Local compile proof: Foundry `1.9.0`, solc `0.8.38`, `forge build` exit `0`.
-
-### 3.3 Network / toolchain
-
-- Lasna chain ID `5318007`, RPC `https://lasna-rpc.rnk.dev/`, explorer `https://lasna.reactscan.net/`.
-- Base Sepolia chain ID `84532`, RPC `https://sepolia.base.org`, explorer `https://sepolia.basescan.org/`.
-- Base Sepolia callback proxy `0x476F44b11F5C942c58f4c8E3d0300E5710743585`.
-- Both RPCs allow browser CORS from `http://localhost:5173`.
-- Foundry at `/home/jumcee/.foundry/bin` (not on `PATH` in a non-login shell).
-- Windows Node `v20.17.0`; npm `10.8.3`; Linux Node missing.
-
-### 3.4 Cost findings
-
-- Observed minimal `Cron10` charge: about `0.0128801 lREACT` per tick.
-- At 8,640 ticks/day, that is about **111 lREACT/day**.
-- A two-callback Reactive tx cost about `0.022122 lREACT`.
-- Base Sepolia callback actual fee: about `0.0012976 ETH` for the observed delivery.
-- Recommendation: fund `20–50 lREACT` for the demo window; use `Cron100`/`Cron1000` for production.
+The local MetaMask helper (`deployment-helper.html`) is an operator convenience page. It holds
+no keys and only asks the connected wallet to sign the displayed transaction. It is not part of
+the deployed system.
 
 ---
 
-## 4. What is not yet verified
+## 3. Deployed system and current on-chain state
 
-These are Phase 1 gates, not architectural blockers:
+| Component | Chain | Address |
+|---|---|---|
+| `HeartbeatEmitter` | Base Sepolia (84532) | `0x359451AC3C73827A7653C0Ab7D30243844a55447` |
+| `NullSignalReactive` | Lasna (5318007) | `0x2Fad953E1F524e6590EdF50BDA6FCB391Dd4Fd96` |
+| `ProtectedService` | Base Sepolia (84532) | `0x069F92465a8795a06A28B1e85f320D57CE29Bc8F` |
 
-1. Our own `HeartbeatEmitter` event reaching our own `NullSignalReactive.react()`.
-2. Our own `ProtectedService` deployed with the real callback proxy and our own Reactive address.
-3. Our own authenticated pause callback delivered on Base Sepolia.
-4. Our own two-heartbeat recovery and authenticated resume callback.
-5. `protectedAction()` reverting while paused and succeeding after resume.
-6. The exact gas/cost of our final `react()` and destination functions.
-7. Frontend build on the chosen Node toolchain.
-8. Owner funding and wallet availability.
+Current state (read 2026-12-05 about 15:13 UTC):
 
----
+| Item | Value |
+|---|---:|
+| Emitter nonce | `9` |
+| `heartbeatTimeout` | `300` seconds |
+| `lastHeartbeatAt` | `1796483394` (2026-12-05 15:09:54 UTC) |
+| `lastNonce` | `9` |
+| `recoveryCount` | `0` |
+| `stale` | `false` |
+| `callbackSequence` | `6` |
+| Destination `paused` | `false` |
+| Destination `lastCallbackSequence` | `6` |
+| Destination `actionCount` | `1` |
+| Reactive direct lREACT | `0.001718` |
+| Reactive SYSTEM reserve | `0` |
+| Reactive SYSTEM debt | `0.0045509` |
+| Service direct ETH | `0.0049954395848` |
+| Proxy reserve | `0` |
+| Proxy debt | `0` |
 
-## 5. Blockers
+Direct balances, system reserves, and system debts are separate accounting categories and must
+not be added together or presented as one number.
 
-| Blocker | Owner action required |
-|---|---|
-| No funded deployer | Confirm deployer address; fund Base Sepolia ETH and Lasna lREACT |
-| No owner approval | Review `PHASE0_FEASIBILITY_REPORT.md` and approve Phase 1 |
-| No live NullSignal loop | Phase 1 implementation + deployment + verification |
-| Frontend Node toolchain | Install Node 20 LTS in WSL or use Windows Node |
-| Cron10 cost | Fund 20–50 lREACT for the demo; use longer interval for production |
-
-### Exact funding recommendation
-
-- **Base Sepolia:** 0.25–0.5 ETH total.
-  - 0.2–0.45 ETH to the Lasna faucet (`0x2afaFD298b23b62760711756088F75B7409f5967`) to receive 20–45 lREACT.
-  - 0.05 ETH for Base Sepolia deployment gas and callback funding.
-- **Lasna:** 20–50 lREACT.
-  - 20 lREACT ≈ 4.3 hours of continuous `Cron10`.
-  - 50 lREACT ≈ 10.8 hours of continuous `Cron10`.
-- **Never share a private key or seed phrase.** The owner only needs to confirm the public deployer address and fund it.
-
----
-
-## 6. Exact next task
-
-**Task:** Owner review and approval of Phase 0, followed by Phase 1 contract implementation.
-
-**Exact next command after approval:**
-
-```bash
-cd /mnt/d/Jumcee/Hackathons/nullsignal
-mkdir -p contracts
-cd contracts
-forge init --no-git --force
-forge install --no-git Reactive-Network/reactive-lib-omni@v0.1.0
-```
-
-Then implement:
-
-1. `src/HeartbeatEmitter.sol`
-2. `src/NullSignalReactive.sol`
-3. `src/ProtectedService.sol`
-4. `test/HeartbeatEmitter.t.sol`
-5. `test/NullSignalReactive.t.sol`
-6. `test/ProtectedService.t.sol`
-
-**Exact first verification command:**
-
-```bash
-export PATH=/home/jumcee/.foundry/bin:$PATH
-forge build
-forge test -vvv
-```
-
-Do not deploy until `forge build` and all unit tests pass.
+Re-checked at 15:31 UTC with the same values. The 300-second timeout has elapsed since the last
+heartbeat, but no new stale transition was observed because the Reactive reserve is `0`; the
+system cannot charge for further reactions until it is funded. This is an accounting/liveness
+observation, not a failed transition.
 
 ---
 
-## 7. Phase 1 implementation plan (after approval)
+## 4. What is verified
 
-1. Scaffold Foundry project; pin `reactive-lib-omni` v0.1.0.
-2. Implement `HeartbeatEmitter` (Base Sepolia): owner-only `pulse()`, `Heartbeat(uint64)`.
-3. Implement `NullSignalReactive` (Lasna): `onlySystem` `react()`, heartbeat + `Cron10` subscriptions, timestamp staleness, pause/resume callbacks, two-heartbeat recovery, owner-only setters, events.
-4. Implement `ProtectedService` (Base Sepolia): `AbstractCallback`, both auth modifiers, idempotent pause/resume, `protectedAction()`.
-5. Write unit tests for the full matrix in `PHASE0_FEASIBILITY_REPORT.md` section 7.2.
-6. Run `forge build`, `forge test -vvv`, `forge fmt --check`.
-7. Deploy in the order: emitter → reactive → destination → set recipient → fund both.
-8. Verify the live loop: heartbeat → reactive tx; timeout → pause; two heartbeats → resume; `protectedAction()` behavior.
-9. Record exact addresses/tx hashes in `DEPLOYMENTS.md` and `TEST_RESULTS.md`.
-10. Build the frontend; verify production build.
-11. Run the independent security review; fix confirmed issues; retest.
-12. Prepare README, architecture diagram, demo script, video, and DoraHacks submission.
+### 4.1 Live deployment — PASS
+
+- All three contracts deployed at the recorded addresses with the recorded constructor args.
+- Callback recipient and callback sender wiring read back correctly.
+- Both the Reactive and destination paths can receive funds.
+- The Base Sepolia callback proxy delivered real callbacks.
+
+### 4.2 Live pause path — PASS
+
+- Silence past the timeout caused a CRON-driven `StaleDetected` and a pause request.
+- The pause callback was delivered; the destination reported `paused = true` and advanced
+  `lastCallbackSequence`.
+- While paused, `protectedAction()` reverted with `ServicePaused()` (revert data
+  `0xd225998a`) in a read-only `eth_call`; no transaction was sent.
+
+### 4.3 Live recovery and resume path — PASS
+
+- One recovery heartbeat set `recoveryCount = 1` and kept `stale = true`.
+- A second distinct, processed heartbeat set `recoveryCount = 0`, `stale = false`, emitted
+  `Resumed`, and requested resume sequence `6`.
+- The resume callback was delivered; the destination reported `paused = false`,
+  `lastCallbackSequence = 6`, and emitted `Resumed(reactive, 6, ...)`.
+- `protectedAction()` then succeeded and emitted `ProtectedActionExecuted(owner, 1)`;
+  `actionCount = 1`.
+
+### 4.4 Local tests — PASS
+
+- `forge build`: exit `0`, compiler run successful.
+- `forge test`: **91 passed / 0 failed / 0 skipped** across 4 suites.
+- `forge fmt --check`: no formatting diff observed.
+
+The 91 tests cover the sequence-ordered callback design, reassert recovery, full local loop
+delivery, callback-method failure, and callback-request rollback. See `TEST_RESULTS.md`.
+
+### 4.5 Dashboard — PRESENT
+
+- `frontend/` contains a static, dependency-free dashboard (`index.html`, `styles.css`,
+  `app.js`).
+- It reads all three contracts directly over JSON-RPC and distinguishes liveness, Reactive
+  intent, and observed destination state.
+- It is not a build-based app, so there is no npm build to run.
+- The dashboard has not been independently browser-verified in this session; the deployed
+  contracts and state reads are the authoritative evidence.
+
+---
+
+## 5. What is not verified / not claimed
+
+1. No independent security audit; the Phase 1 independent review is a review, not an audit.
+2. No production-hardening claim; this is a testnet MVP.
+3. The heartbeat source is owner-triggered and simulated, not a production oracle.
+4. No delivery acknowledgment from the destination back to Lasna. The destination state is
+   checked by the dashboard/operator; a failed delivery would show as divergence.
+5. The Base Sepolia callback proxy is upgradeable; its implementation/config can change.
+6. The dashboard's browser rendering and the demo video have not been independently verified.
+7. The final on-chain state has a small Reactive system debt; it is not a "fully funded" state.
+
+---
+
+## 6. Blockers and outstanding work
+
+| Item | Status | Action |
+|---|---|---|
+| Reactive system reserve | `0`; debt `0.0045509 lREACT` | Fund only if another live cycle is required |
+| Final submission | Pending | Repository README, demo video, DoraHacks submission |
+| Independent audit | Not performed | Do not claim audit or production readiness |
+| Frontend browser check | Not recorded | Optional visual verification before recording the demo |
+| Uncommitted docs | Present | Review and commit when ready; no secrets |
+
+---
+
+## 7. Exact next actions
+
+1. **Stop live transactions.** The requested controlled cycle is complete; do not send extra
+   heartbeats, transfers, or experiments without explicit approval.
+2. Review the updated `DEPLOYMENTS.md`, `TEST_RESULTS.md`, `TASKS.md`, and this file.
+3. Prepare the submission artifacts:
+   - public README with architecture, addresses, and evidence links;
+   - short demo video showing the dashboard and the recorded cycle;
+   - DoraHacks submission before 2026-12-05 20:00 UTC.
+4. If a fresh live demo is required, first fund the Reactive reserve and verify `debt = 0`,
+   then repeat the documented cycle with the `300`-second timeout.
 
 ---
 
 ## 8. Human approval checklist
 
-- [ ] I have read `PHASE0_FEASIBILITY_REPORT.md`.
-- [ ] I approve the architecture: Base Sepolia heartbeat → Lasna Reactive + Cron10 → Base Sepolia authenticated callback.
-- [ ] I confirm the deployer address: `__________________________`.
-- [ ] I have funded the deployer with Base Sepolia ETH and Lasna lREACT.
-- [ ] I understand `Cron10` is a demo interval and costs about 111 lREACT/day if left running.
-- [ ] I approve the proposed contract interfaces and constructor arguments (subject to final source review).
-- [ ] I understand no private key should be shared in chat or committed.
-- [ ] I authorize Phase 1 implementation (not deployment) to begin.
+- [x] Owner approved the deployment and funding transactions.
+- [x] Owner signed every transaction in MetaMask; no key was shared.
+- [x] Owner approved the final faucet + `0.5 lREACT` recovery attempt.
+- [x] Owner observed the final resume and `protectedAction()`.
+- [x] The controlled live cycle is complete.
+- [ ] Owner approves the final documentation and submission.
+- [ ] Owner confirms no secrets are present before publishing.
 
 **Owner signature / approval:** `__________________________` **Date:** `__________`
 
@@ -183,12 +198,11 @@ Do not deploy until `forge build` and all unit tests pass.
 
 If the session ends here, the next agent should:
 
-1. Read `PHASE0_FEASIBILITY_REPORT.md`, `PROJECT_STATE.md`, `TASKS.md`, and the three prompt files.
-2. Check `git status`, `git log -5 --oneline`, and `.gitignore`.
-3. Confirm owner approval and funding.
-4. Start Phase 1 at `contracts/` with the Foundry scaffold.
-5. Do not deploy until `forge build` and all unit tests pass.
-6. Do not fabricate addresses, tx hashes, or test results.
-
-**Current commit:** see `git log -1 --oneline` (Phase 0 docs + metadata); baseline `10c057f`.
-**Next command:** see section 6.
+1. Read `DEPLOYMENTS.md`, `TEST_RESULTS.md`, `TASKS.md`, and this file.
+2. Check `git status` and confirm no secrets are staged.
+3. Treat the recorded live cycle as the authoritative demo evidence; do not redeploy or rerun
+   transactions without explicit owner approval.
+4. Re-run `forge build`, `forge test`, and `forge fmt --check` in `contracts/` if local results
+   need refreshing.
+5. Do not invent addresses, tx hashes, balances, or test results.
+6. Do not describe the project as audited or production-ready.
