@@ -7,9 +7,6 @@ completed and is recorded below. `heartbeatTimeout` is now `300` seconds. The fi
 consumed the Reactive system reserve and left a small system debt, so another cycle requires
 funding first.
 
-> This file records only independently verified addresses and transactions. Do not add
-> guessed addresses or tx hashes. Do not add private keys, seed phrases, `.env` values, or
-> API secrets.
 
 ---
 
